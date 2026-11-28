@@ -1,6 +1,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PortalData } from './types/portal';
+import { defaultPortalFeatures } from './utils/portalFeatures';
 
 let validateUserLogin: typeof import('../server').validateUserLogin;
 
@@ -29,6 +30,7 @@ describe('Portal data model', () => {
         highlightNotice: '',
         usefulLinks: [],
         generalInfo: '',
+        features: defaultPortalFeatures,
       },
       contacts: [],
       schedules: [],

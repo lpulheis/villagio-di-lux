@@ -7,6 +7,10 @@
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+.dark {
+  color-scheme: dark;
+}
+
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
@@ -32,4 +36,97 @@ button:hover {
   textarea {
     font-size: 16px !important;
   }
+}
+
+.dark body {
+  background-color: #0b1220;
+  color: #e2e8f0;
+}
+
+.dark [class~="bg-white"],
+.dark [class~="bg-white/85"],
+.dark [class~="bg-white/90"],
+.dark [class~="bg-white/95"] {
+  background-color: #111c2f;
+}
+
+.dark [class~="bg-slate-50"] {
+  background-color: #0f172a;
+}
+
+.dark [class~="bg-slate-100"] {
+  background-color: #1e293b;
+}
+
+.dark [class~="bg-slate-200"],
+.dark [class~="bg-slate-900"] {
+  background-color: #334155;
+}
+
+.dark [class~="text-slate-900"] {
+  color: #e2e8f0;
+}
+
+.dark [class~="text-slate-800"],
+.dark [class~="text-slate-700"] {
+  color: #cbd5e1;
+}
+
+.dark [class~="text-slate-600"] {
+  color: #aab8ca;
+}
+
+.dark [class~="text-slate-500"],
+.dark [class~="text-slate-400"] {
+  color: #91a0b5;
+}
+
+.dark [class~="border-slate-100"],
+.dark [class~="border-slate-200"],
+.dark [class~="border-slate-300"] {
+  border-color: #334155;
+}
+
+.dark [class~="bg-emerald-50"] {
+  background-color: #064e3b;
+}
+
+.dark [class~="bg-emerald-100"] {
+  background-color: #065f46;
+}
+
+.dark [class~="text-emerald-700"] {
+  color: #6ee7b7;
+}
+
+.dark [class~="border-emerald-200"] {
+  border-color: #047857;
+}
+
+.dark [class~="bg-amber-100"] {
+  background-color: #78350f;
+}
+
+.dark [class~="text-amber-700"] {
+  color: #fcd34d;
+}
+
+.dark [class~="bg-rose-50"] {
+  background-color: #4c1d2b;
+}
+
+.dark [class~="bg-rose-100"] {
+  background-color: #881337;
+}
+
+.dark [class~="text-rose-700"] {
+  color: #fda4af;
+}
+
+.dark [class~="border-rose-200"] {
+  border-color: #9f1239;
+}
+
+.dark [class*="radial-gradient"] {
+  background-image: linear-gradient(135deg, #0b1220, #111c2f);
 }

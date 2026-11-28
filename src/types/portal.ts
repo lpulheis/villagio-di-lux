@@ -1,3 +1,5 @@
+import type { PortalFeatureFlags } from '../utils/portalFeatures';
+
 export type PortalRole = 'morador' | 'zelador' | 'sindico' | 'admin';
 
 export type ContactItem = {
@@ -84,6 +86,7 @@ export type PortalConfig = {
   highlightNotice: string;
   usefulLinks: string[];
   generalInfo: string;
+  features: PortalFeatureFlags;
 };
 
 export type AppItem = {

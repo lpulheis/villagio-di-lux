@@ -7,6 +7,7 @@ import { changeInitialPassword, getPortalSession, signInWithSupabase, updateResi
 import { createResidentUnitAccount, listResidentUnitAccounts, resetResidentUnitPassword, type ResidentUnitAccount } from './services/adminUsers';
 import { canAccessRoute, getNavigationItems, normalizeRoute, type PortalRole } from './utils/portalAccess';
 import type { AppItem, ContactItem, DocumentItem, EventItem, NoticeItem, PortalConfig, PortalData, ProfessionalItem, ScheduleItem, SuggestionItem, SuggestionStatus } from './types/portal';
+import { defaultPortalFeatures, getEnabledResidentRoutes, isResidentFeatureEnabled, normalizePortalFeatures, portalFeatureOptions, type PortalFeatureFlags } from './utils/portalFeatures';
 
 type Session = {
   username: string;
@@ -42,12 +43,14 @@ const defaultConfig: PortalConfig = {
   highlightNotice: 'Manutenção da piscina será realizada esta semana.',
   usefulLinks: ['https://www.google.com', 'https://www.example.com'],
   generalInfo: 'Acompanhe informações e serviços do condomínio em um só lugar.',
+  features: defaultPortalFeatures,
 };
 
 const normalizeConfig = (config?: Partial<PortalConfig>): PortalConfig => ({
   ...defaultConfig,
   ...config,
   usefulLinks: Array.isArray(config?.usefulLinks) ? config.usefulLinks : defaultConfig.usefulLinks,
+  features: normalizePortalFeatures(config?.features),
 });
 
 const basePortalData: PortalData = {
@@ -516,6 +519,15 @@ function App() {
   const sessionRole = session?.role;
   const mustChangePassword = session?.mustChangePassword;
 
+  useEffect(() => {
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const syncTheme = () => document.documentElement.classList.toggle('dark', systemTheme.matches);
+    syncTheme();
+    systemTheme.addEventListener('change', syncTheme);
+
+    return () => systemTheme.removeEventListener('change', syncTheme);
+  }, []);
+
   const syncPortalData = useCallback((data: PortalData) => {
     setPortalData(data);
     setLastSyncedAt(new Date());
@@ -599,6 +611,14 @@ function App() {
       return;
     }
 
+    if (sessionRole === 'morador' && !isResidentFeatureEnabled(routeState.path, portalData.config.features)) {
+      const [redirect] = getEnabledResidentRoutes(portalData.config.features);
+      const nextRoute = redirect ?? '/perfil';
+      window.location.hash = `#${nextRoute}`;
+      setRouteState((current) => ({ ...current, path: nextRoute }));
+      return;
+    }
+
     const loadData = async () => {
       try {
         setIsLoading(true);
@@ -612,7 +632,19 @@ function App() {
     };
 
     loadData();
-  }, [sessionUsername, sessionRole, mustChangePassword, routeState.path, refreshPortalData]);
+  }, [
+    sessionUsername,
+    sessionRole,
+    mustChangePassword,
+    routeState.path,
+    portalData.config.features.home,
+    portalData.config.features.schedules,
+    portalData.config.features.calendar,
+    portalData.config.features.contacts,
+    portalData.config.features.suggestions,
+    portalData.config.features.apps,
+    refreshPortalData,
+  ]);
 
   const navigate = (path: string) => {
     const nextPath = normalizeRoute(path);
@@ -678,6 +710,7 @@ function App() {
       <AppHeader
         session={session}
         currentRoute={routeState.path}
+        enabledFeatures={portalData.config.features}
         onNavigate={navigate}
         onLogout={logout}
         onProfileClick={session.role === 'morador' ? () => navigate('/perfil') : undefined}
@@ -710,7 +743,7 @@ function App() {
       </div>
 
       {session.role === 'morador' ? (
-        <BottomNavigation currentRoute={routeState.path} onNavigate={navigate} />
+        <BottomNavigation currentRoute={routeState.path} onNavigate={navigate} features={portalData.config.features} />
       ) : (
         <AdminBottomNavigation currentRoute={routeState.path} onNavigate={navigate} notificationCount={getSuggestionNotificationCount(portalData.suggestions)} canManageAccounts={session.role === 'admin' || session.role === 'sindico'} />
       )}
@@ -894,6 +927,7 @@ function ChangePasswordPage({
 function AppHeader({
   session,
   currentRoute,
+  enabledFeatures,
   onNavigate,
   onLogout,
   onProfileClick,
@@ -904,6 +938,7 @@ function AppHeader({
 }: {
   session: Session;
   currentRoute: string;
+  enabledFeatures: PortalFeatureFlags;
   onNavigate: (path: string) => void;
   onLogout: () => void;
   onProfileClick?: () => void;
@@ -937,7 +972,7 @@ function AppHeader({
           {isManagementRole ? (
             <AdminNav currentRoute={currentRoute} onNavigate={onNavigate} compact notificationCount={suggestionNotifications} canManageAccounts={canManageAccounts} />
           ) : (
-            <ResidentNav currentRoute={currentRoute} onNavigate={onNavigate} compact />
+            <ResidentNav currentRoute={currentRoute} onNavigate={onNavigate} features={enabledFeatures} compact />
           )}
         </div>
 
@@ -961,14 +996,9 @@ function AppHeader({
   );
 }
 
-function ResidentNav({ currentRoute, onNavigate, compact = false }: { currentRoute: string; onNavigate: (path: string) => void; compact?: boolean }) {
+function ResidentNav({ currentRoute, onNavigate, features, compact = false }: { currentRoute: string; onNavigate: (path: string) => void; features: PortalFeatureFlags; compact?: boolean }) {
   const items = [
-    { label: 'Início', path: '/inicio' },
-    { label: 'Horários', path: '/horarios' },
-    { label: 'Cronograma', path: '/cronograma' },
-    { label: 'Contatos', path: '/contatos' },
-    { label: 'Sugestões', path: '/sugestoes' },
-    { label: 'Apps', path: '/apps' },
+    ...portalFeatureOptions.filter(({ key }) => features[key]).map(({ label, route }) => ({ label, path: route })),
     { label: 'Perfil', path: '/perfil' },
   ];
 
@@ -1023,19 +1053,22 @@ function AdminNav({ currentRoute, onNavigate, compact = false, notificationCount
   );
 }
 
-function BottomNavigation({ currentRoute, onNavigate }: { currentRoute: string; onNavigate: (path: string) => void }) {
-  const items = [
-    { label: 'Início', icon: Home, path: '/inicio' },
-    { label: 'Horários', icon: CalendarDays, path: '/horarios' },
-    { label: 'Cronograma', icon: Bell, path: '/cronograma' },
-    { label: 'Contatos', icon: PhoneCall, path: '/contatos' },
-    { label: 'Sugestões', icon: Wrench, path: '/sugestoes' },
-    { label: 'Apps', icon: Smartphone, path: '/apps' },
-  ];
+function BottomNavigation({ currentRoute, onNavigate, features }: { currentRoute: string; onNavigate: (path: string) => void; features: PortalFeatureFlags }) {
+  const featureIcons = {
+    home: Home,
+    schedules: CalendarDays,
+    calendar: Bell,
+    contacts: PhoneCall,
+    suggestions: Wrench,
+    apps: Smartphone,
+  } satisfies Record<keyof PortalFeatureFlags, typeof Home>;
+  const items = portalFeatureOptions
+    .filter(({ key }) => features[key])
+    .map(({ key, label, route }) => ({ label, icon: featureIcons[key], path: route }));
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
-      <div className="mx-auto grid max-w-lg grid-cols-6 gap-2">
+      <div className="mx-auto grid max-w-lg gap-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ label, icon: Icon, path }) => (
           <button key={path} onClick={() => onNavigate(path)} className={`flex flex-col items-center justify-center rounded-2xl gap-1 px-2 py-2 text-[10px] font-medium ${currentRoute === path ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600'}`}>
             <Icon className="h-4 w-4" />
@@ -1881,7 +1914,7 @@ function ConfigPage({ config, onSave }: { config: PortalConfig; onSave: (config:
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="Configurações do Portal" subtitle="Informações institucionais" />
+      <SectionHeader title="Configurações do Portal" subtitle="Informações e funcionalidades" />
       <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-4 md:grid-cols-2">
           <Input label="Nome do condomínio" value={draft.condominiumName} onChange={(event) => setDraft({ ...draft, condominiumName: event.target.value })} />
@@ -1895,7 +1928,30 @@ function ConfigPage({ config, onSave }: { config: PortalConfig; onSave: (config:
           <Input label="Aviso de destaque" value={draft.highlightNotice} onChange={(event) => setDraft({ ...draft, highlightNotice: event.target.value })} className="md:col-span-2" />
           <Input label="Informações gerais" value={draft.generalInfo} onChange={(event) => setDraft({ ...draft, generalInfo: event.target.value })} className="md:col-span-2" />
         </div>
-        <div className="mt-4 flex justify-end">
+        <div className="mt-6 border-t border-slate-200 pt-5">
+          <h2 className="text-lg font-semibold text-slate-900">Funcionalidades para moradores</h2>
+          <p className="mt-1 text-sm text-slate-600">Desative um módulo para removê-lo da navegação e impedir o acesso dos moradores.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {portalFeatureOptions.map(({ key, label }) => (
+              <label key={key} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm font-medium text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={draft.features[key]}
+                  onChange={(event) => setDraft({
+                    ...draft,
+                    features: { ...draft.features, [key]: event.target.checked },
+                  })}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                <span>{label}</span>
+                <span className={`ml-auto text-xs ${draft.features[key] ? 'text-emerald-700' : 'text-slate-500'}`}>
+                  {draft.features[key] ? 'Ativo' : 'Desativado'}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="mt-5 flex justify-end">
           <Button onClick={() => onSave(draft)}>Salvar configurações</Button>
         </div>
       </div>
@@ -1947,8 +2003,11 @@ function EmptyState({ label }: { label: string }) {
 }
 
 function CalendarPage({ data }: { data: PortalData }) {
-  const [month, setMonth] = useState(new Date(2026, 9, 1));
-  const [selectedDate, setSelectedDate] = useState('2026-10-06');
+  const [month, setMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [selectedDate, setSelectedDate] = useState(() => formatLocalDateKey(new Date()));
   const days = useMemo(() => buildCalendarDays(month), [month]);
   const eventsByDate = useMemo(() => {
     const map = new Map<string, EventItem[]>();

@@ -74,6 +74,14 @@ Uma alteração futura de senha deve ser solicitada ao síndico ou ao admin, que
 
 As permissões de gestão são lidas de `app_metadata.role`, que não pode ser alterado pelo próprio usuário. Para sincronizar os perfis de gestão existentes com esse campo protegido, execute uma vez `npm run sync:supabase-roles` com as variáveis do Supabase disponíveis no ambiente local. O script atualiza somente os perfis conhecidos que já existem, não cria usuários e não altera senhas.
 
+### Preferências e funcionalidades do portal
+
+O tema claro ou escuro acompanha automaticamente a preferência de aparência configurada no sistema do dispositivo, inclusive quando ela muda com o portal aberto.
+
+Em **Administração > Configurações do Portal**, os responsáveis podem ativar ou desativar os módulos **Início**, **Horários**, **Cronograma**, **Contatos**, **Sugestões** e **Apps**. Módulos desativados deixam de aparecer na navegação dos moradores e suas rotas não ficam acessíveis para eles. Configurações existentes sem essas opções mantêm todos os módulos ativos.
+
+O **Cronograma** abre no mês, dia e ano locais do dispositivo. O calendário continua permitindo navegar para outros meses e consultar os eventos cadastrados.
+
 ### Segurança
 
 - Nunca commitar arquivos `.env`, `.env.local` ou chaves de produção.
