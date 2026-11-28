@@ -7,6 +7,7 @@
     "dev": "vite",
     "serve:api": "API_PORT=4179 tsx server.ts",
     "dev:all": "concurrently \"npm run serve:api\" \"npm run dev\"",
+    "preview:all": "concurrently \"npm run serve:api\" \"npm run preview\"",
     "seed:supabase": "tsx scripts/create-supabase-users.ts",
     "sync:supabase-roles": "tsx scripts/sync-supabase-roles.ts",
     "build": "tsc && vite build",

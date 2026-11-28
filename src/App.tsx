@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Bell, BellRing, CalendarDays, CheckCircle2, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, Users, Wrench, X } from 'lucide-react';
+import { Bell, BellRing, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, Users, Wrench, X } from 'lucide-react';
 import { Button } from './components/ui/Button';
 import { Input } from './components/ui/Input';
 import { hasSupabaseConfig, supabase } from './lib/supabase';
@@ -1212,8 +1212,8 @@ function AdminNav({ currentRoute, onNavigate, compact = false, notificationCount
 function BottomNavigation({ currentRoute, onNavigate, features }: { currentRoute: string; onNavigate: (path: string) => void; features: PortalFeatureFlags }) {
   const featureIcons = {
     home: Home,
-    schedules: CalendarDays,
-    calendar: Bell,
+    schedules: Clock,
+    calendar: CalendarDays,
     contacts: PhoneCall,
     suggestions: Wrench,
     apps: Smartphone,
@@ -1239,8 +1239,8 @@ function BottomNavigation({ currentRoute, onNavigate, features }: { currentRoute
 function AdminBottomNavigation({ currentRoute, onNavigate, notificationCount = 0, canManageAccounts = false }: { currentRoute: string; onNavigate: (path: string) => void; notificationCount?: number; canManageAccounts?: boolean }) {
   const items = [
     { label: 'Início', icon: Home, path: '/admin' },
-    { label: 'Horários', icon: CalendarDays, path: '/admin/horarios' },
-    { label: 'Cronograma', icon: Bell, path: '/admin/cronograma' },
+    { label: 'Horários', icon: Clock, path: '/admin/horarios' },
+    { label: 'Cronograma', icon: CalendarDays, path: '/admin/cronograma' },
     { label: 'Contatos', icon: PhoneCall, path: '/admin/contatos' },
     { label: 'Sugestões', icon: Wrench, path: '/admin/sugestoes' },
     { label: 'Apps', icon: Smartphone, path: '/admin/apps' },

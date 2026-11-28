@@ -41,6 +41,13 @@ ou
 npm run dev:all
 ```
 
+Para testar o build de produção com a API local:
+
+```bash
+npm run build
+npm run preview:all
+```
+
 ## Build
 
 ```bash
