@@ -4,6 +4,7 @@ import { Button } from './components/ui/Button';
 import { Input } from './components/ui/Input';
 import { hasSupabaseConfig, supabase } from './lib/supabase';
 import { changeInitialPassword, getPortalSession, signInWithSupabase, updateResidentProfileName } from './services/supabaseAuth';
+import { createResidentFamilyAccount, type ResidentFamilyAccount } from './services/residentFamily';
 import { createResidentUnitAccount, listResidentUnitAccounts, resetResidentUnitPassword, type ResidentUnitAccount } from './services/adminUsers';
 import { canAccessRoute, getNavigationItems, normalizeRoute, type PortalRole } from './utils/portalAccess';
 import type { AppItem, ContactItem, DocumentItem, EventItem, NoticeItem, PortalConfig, PortalData, ProfessionalItem, ScheduleItem, SuggestionItem, SuggestionStatus } from './types/portal';
@@ -949,7 +950,7 @@ function AppHeader({
   const firstName = session.name.trim().split(/\s+/)[0] || 'Perfil';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-4 md:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <img
@@ -1297,14 +1298,12 @@ function ResidentSchedulesPage({ schedules }: { schedules: ScheduleItem[] }) {
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="HORÁRIOS" subtitle="Dias e horários de funcionamento" />
       {groups.length ? (
         <div className="grid gap-5 lg:grid-cols-2">
           {groups.map(({ category, items }) => (
             <section key={category} className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
               <div className="px-5 py-4">
                 <h2 className="text-lg font-semibold text-slate-900">{category}</h2>
-                <p className="mt-1 text-xs text-slate-500">{items.length} período(s) informado(s)</p>
               </div>
               <div className="space-y-2 px-3 pb-3">
                 {items.map((item) => {
@@ -1319,7 +1318,9 @@ function ResidentSchedulesPage({ schedules }: { schedules: ScheduleItem[] }) {
                           <p className="mt-2 text-xs leading-5 text-slate-500">{item.observation}</p>
                         )}
                       </div>
-                      <span className="shrink-0 text-sm font-semibold text-slate-900">{formatScheduleHours(item)}</span>
+                      {formatScheduleHours(item) && (
+                        <span className="shrink-0 text-sm font-semibold text-slate-900">{formatScheduleHours(item)}</span>
+                      )}
                     </article>
                   );
                 })}
@@ -1388,7 +1389,6 @@ function ResidentPages({ route, data, onNavigate, session, onDataChange, onRefre
     case '/contatos':
       return (
         <div className="space-y-6">
-          <SectionHeader title="CONTATOS" subtitle="Cadastros úteis do condomínio" />
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {data.contacts.map((contact) => (
               <div key={contact.id} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1442,7 +1442,6 @@ function ResidentPages({ route, data, onNavigate, session, onDataChange, onRefre
     case '/apps':
       return (
         <div className="space-y-6">
-          <SectionHeader title="APPS" subtitle="Aplicativos do condomínio" />
           <div className="grid gap-4 md:grid-cols-2">
             {data.apps.map((app) => (
               <div key={app.id} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1528,7 +1527,110 @@ function ResidentProfilePage({ session, onNameChange }: { session: Session; onNa
           {isSaving ? 'Salvando...' : 'Salvar nome'}
         </Button>
       </form>
+      <ResidentFamilyAccountCard unit={session.unit} />
     </div>
+  );
+}
+
+function ResidentFamilyAccountCard({ unit }: { unit?: number }) {
+  const [fullName, setFullName] = useState('');
+  const [createdAccount, setCreatedAccount] = useState<ResidentFamilyAccount | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+    setCreatedAccount(null);
+
+    try {
+      const account = await createResidentFamilyAccount(fullName);
+      setCreatedAccount(account);
+      setFullName('');
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Não foi possível cadastrar este familiar.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!unit) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold text-slate-900">Acesso para familiares</h2>
+        <p className="mt-2 text-sm text-slate-600">Não foi possível identificar sua unidade. Entre em contato com a administração para cadastrar um familiar.</p>
+      </div>
+    );
+  }
+
+  const siteUrl = window.location.origin;
+  const whatsappMessage = createdAccount
+    ? [
+        'Acesso ao Portal do Morador Villagio Di Lux',
+        `Portal: ${siteUrl}`,
+        `Usuário: ${createdAccount.username}`,
+        `Senha temporária: ${createdAccount.temporaryPassword}`,
+        'No primeiro acesso, será necessário criar uma nova senha.',
+      ].join('\n')
+    : '';
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`;
+
+  return (
+    <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-4">
+        <h2 className="text-lg font-semibold text-slate-900">Acesso para familiares</h2>
+        <p className="mt-1 text-sm text-slate-600">Cadastre outro morador da Casa {unit}. Um usuário individual será criado para ele.</p>
+      </div>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="grid flex-1 gap-2 text-sm text-slate-700">
+          <span className="font-medium">Nome do usuário ou familiar</span>
+          <input
+            autoComplete="name"
+            minLength={2}
+            maxLength={80}
+            required
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+            placeholder="Ex.: Maria da Silva"
+            className="min-h-11 w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+          />
+        </label>
+        <Button type="submit" disabled={isSubmitting || !fullName.trim()}>
+          {isSubmitting ? 'Cadastrando...' : 'Cadastrar familiar'}
+        </Button>
+      </form>
+      <p className="mt-2 text-xs text-slate-500">O usuário de acesso será gerado a partir do nome informado.</p>
+      {error && <p role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+      {createdAccount && (
+        <div role="status" className="mt-5 rounded-2xl bg-slate-50 p-4">
+          <h3 className="font-semibold text-slate-900">Acesso criado para a Casa {createdAccount.unit}</h3>
+          <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-slate-500">Usuário</dt>
+              <dd className="break-all font-medium text-slate-900">{createdAccount.username}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">Senha temporária</dt>
+              <dd className="font-medium text-slate-900">{createdAccount.temporaryPassword}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-slate-700">
+            Portal: <a href={siteUrl} className="font-medium text-emerald-700 underline">{siteUrl}</a>
+          </p>
+          <p className="mt-2 text-sm text-slate-600">No primeiro acesso, será solicitado criar uma nova senha.</p>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-emerald-600 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
+          >
+            Preparar mensagem no WhatsApp
+          </a>
+          <p className="mt-2 text-xs text-slate-500">O WhatsApp abrirá com a mensagem preenchida. Revise e envie para o familiar.</p>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1578,8 +1680,6 @@ function ResidentSuggestionPage({ data, session, onSave }: { data: SuggestionIte
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="SUGESTÕES" subtitle="Compartilhe ideias e melhorias para o condomínio" />
-
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-xl font-semibold text-slate-900">Nova sugestão</h2>
         <form onSubmit={handleSubmit} className="mt-4 grid gap-4 md:grid-cols-2">
@@ -2470,7 +2570,6 @@ function CalendarPage({ data }: { data: PortalData }) {
 
   return (
     <div className="space-y-6">
-      <SectionHeader title="CRONOGRAMA" subtitle="Calendário e atividades do condomínio" />
       <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
         <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-4 flex items-center justify-between gap-3">

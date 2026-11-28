@@ -32,7 +32,8 @@ test('active schedules are grouped by their category and inactive entries are om
 test('schedule display formats time without interpreting legacy permission flags', () => {
   assert.equal(formatScheduleHours(makeSchedule({})), '08:00 às 19:00');
   assert.equal(formatScheduleHours(makeSchedule({ allowed: 'NÃO' })), '08:00 às 19:00');
-  assert.equal(formatScheduleHours(makeSchedule({ startTime: '-', endTime: '-' })), 'Horário não informado');
+  assert.equal(formatScheduleHours(makeSchedule({ startTime: '-', endTime: '-' })), '');
+  assert.equal(formatScheduleHours(makeSchedule({ startTime: '', endTime: '' })), '');
 });
 
 test('renaming a category updates all its schedule entries but leaves other categories untouched', () => {

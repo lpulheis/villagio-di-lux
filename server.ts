@@ -9,6 +9,8 @@ import type { RegistrationData } from './src/types/registration.ts';
 import {
   parseResidentUnit,
   residentEmail,
+  residentEmailForName,
+  residentUnitForFamilyAccount,
   residentUnitFromEmail,
   residentUnitFromUser,
   residentUsername,
@@ -514,6 +516,63 @@ app.post('/api/auth/password/change', async (req: Request, res: Response) => {
   }
 
   return res.json({ success: true });
+});
+
+app.post('/api/resident/family', async (req: Request, res: Response) => {
+  const user = await authenticatePortalUser(req, res);
+  if (!user) return;
+
+  const unit = residentUnitForFamilyAccount(user);
+  if (unit === null) {
+    return res.status(403).json({ message: 'Somente moradores com unidade identificada e senha atualizada podem cadastrar familiares.' });
+  }
+  if (!supabaseAdmin) {
+    return res.status(503).json({ message: 'O cadastro de familiares não está configurado no servidor.' });
+  }
+
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+  if (fullName.length < 2 || fullName.length > 80) {
+    return res.status(400).json({ message: 'Informe um nome com entre 2 e 80 caracteres.' });
+  }
+
+  const email = residentEmailForName(fullName);
+  if (!email) {
+    return res.status(400).json({ message: 'O nome precisa conter pelo menos uma letra ou número.' });
+  }
+
+  try {
+    const users = await listAuthUsers();
+    if (users.some((candidate) => candidate.email?.toLowerCase() === email)) {
+      return res.status(409).json({ message: `Já existe uma conta com o usuário ${email.split('@')[0]}. Informe nome e sobrenome para diferenciar.` });
+    }
+
+    const username = email.split('@')[0];
+    const { error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: RESIDENT_ACCOUNT_PASSWORD,
+      email_confirm: true,
+      user_metadata: { username, full_name: fullName, unit },
+      app_metadata: { role: 'morador', unit, must_change_password: true },
+    });
+    if (error) {
+      console.error(`Failed to create family account for unit ${unit}:`, error.message);
+      const alreadyExists = /already|exists/i.test(error.message);
+      return res.status(alreadyExists ? 409 : 500).json({
+        message: alreadyExists
+          ? `Já existe uma conta com o usuário ${username}. Informe nome e sobrenome para diferenciar.`
+          : 'Não foi possível criar o acesso. Tente novamente ou contate a administração.',
+      });
+    }
+
+    return res.status(201).json({
+      unit,
+      username,
+      temporaryPassword: RESIDENT_ACCOUNT_PASSWORD,
+    });
+  } catch (error) {
+    console.error(`Failed to create family account for unit ${unit}:`, error);
+    return res.status(500).json({ message: 'Não foi possível criar o acesso. Tente novamente.' });
+  }
 });
 
 app.get('/api/admin/units', async (req: Request, res: Response) => {

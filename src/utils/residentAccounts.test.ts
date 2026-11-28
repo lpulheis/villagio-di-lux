@@ -4,6 +4,7 @@ import {
   parseResidentUnit,
   residentEmail,
   residentEmailForName,
+  residentUnitForFamilyAccount,
   residentUnitFromEmail,
   residentUnitFromUser,
   residentUsername,
@@ -39,4 +40,27 @@ test('resident unit is read from protected or legacy metadata before legacy emai
   assert.equal(residentUnitFromUser({ user_metadata: { unit: '3' } }), 3);
   assert.equal(residentUnitFromUser({ email: 'casa4@villagiodilux.com.br' }), 4);
   assert.equal(residentUnitFromUser({ email: 'maria@villagiodilux.com.br' }), null);
+});
+
+test('family account creation requires a resident with a trusted unit and a completed password change', () => {
+  assert.equal(
+    residentUnitForFamilyAccount({ app_metadata: { role: 'morador', unit: 5, must_change_password: false } }),
+    5,
+  );
+  assert.equal(
+    residentUnitForFamilyAccount({ email: 'casa6@villagiodilux.com.br', app_metadata: { role: 'morador' } }),
+    6,
+  );
+  assert.equal(
+    residentUnitForFamilyAccount({ user_metadata: { unit: 7 }, app_metadata: { role: 'morador' } }),
+    null,
+  );
+  assert.equal(
+    residentUnitForFamilyAccount({ app_metadata: { role: 'admin', unit: 8 } }),
+    null,
+  );
+  assert.equal(
+    residentUnitForFamilyAccount({ app_metadata: { role: 'morador', unit: 9, must_change_password: true } }),
+    null,
+  );
 });

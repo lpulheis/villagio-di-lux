@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type User } from '@supabase/supabase-js';
-import { findUsernameEmailMatches } from '../../src/utils/usernameLogin.js';
+import { getUsernameEmailCandidates } from '../../src/utils/usernameLogin.js';
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL
   ?? process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -42,22 +42,14 @@ const getLoginEmailCandidates = async (username: string): Promise<string[]> => {
     return [username];
   }
 
-  if (serviceRoleKey && supabaseUrl) {
-    const matches = findUsernameEmailMatches(await listUserEmails(), username);
-    if (matches.length > 1) {
-      return [];
-    }
-    if (matches.length === 1) {
-      return matches;
-    }
-  }
+  const knownEmails = serviceRoleKey && supabaseUrl
+    ? await listUserEmails().catch((error: unknown) => {
+        console.error('Unable to resolve username through Supabase Admin API:', error);
+        return null;
+      })
+    : null;
 
-  return [
-    username,
-    `${username}@villagio.com`,
-    `${username}@villagiodilux.com.br`,
-    `${username}@villagio.local`,
-  ];
+  return getUsernameEmailCandidates(username, knownEmails);
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

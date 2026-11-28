@@ -44,7 +44,7 @@ export const formatScheduleHours = (schedule: ScheduleItem): string => {
   const endTime = schedule.endTime?.trim();
 
   if (!startTime || !endTime || startTime === '-' || endTime === '-') {
-    return 'Horário não informado';
+    return '';
   }
 
   return `${startTime} às ${endTime}`;

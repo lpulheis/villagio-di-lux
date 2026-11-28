@@ -47,3 +47,15 @@ export const residentUnitFromUser = (user: {
 
   return metadataUnit ?? residentUnitFromEmail(user.email);
 };
+
+export const residentUnitForFamilyAccount = (user: {
+  email?: string;
+  app_metadata?: Record<string, unknown>;
+  user_metadata?: Record<string, unknown>;
+}): number | null => {
+  if (user.app_metadata?.role !== 'morador' || user.app_metadata?.must_change_password === true) {
+    return null;
+  }
+
+  return parseResidentUnit(user.app_metadata.unit) ?? residentUnitFromEmail(user.email);
+};
