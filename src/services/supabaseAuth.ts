@@ -60,6 +60,46 @@ export const signInWithSupabase = async (credentials: { username: string; passwo
   }
 
   const identifier = credentials.username.trim();
+  if (!identifier.includes('@')) {
+    let response: Response;
+    try {
+      response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: identifier, password: credentials.password }),
+      });
+    } catch {
+      throw new Error('Não foi possível conectar à API de login. Verifique a publicação do portal e tente novamente.');
+    }
+
+    let result: {
+      message?: string;
+      session?: { accessToken?: string; refreshToken?: string };
+    };
+    try {
+      result = await response.json() as typeof result;
+    } catch {
+      throw new Error(`A API de login retornou uma resposta inválida (HTTP ${response.status}).`);
+    }
+
+    if (!response.ok) {
+      throw new Error(result.message ?? 'Credenciais inválidas.');
+    }
+    if (!result.session?.accessToken || !result.session.refreshToken) {
+      throw new Error('A API de login não retornou uma sessão válida.');
+    }
+
+    const { data, error } = await supabase.auth.setSession({
+      access_token: result.session.accessToken,
+      refresh_token: result.session.refreshToken,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message ?? 'Não foi possível iniciar sua sessão.');
+    }
+
+    return getPortalSession(data.user);
+  }
+
   const password = credentials.password;
   const emailCandidates = buildSupabaseEmailCandidates(identifier);
 

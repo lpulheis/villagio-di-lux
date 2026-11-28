@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import cors from 'cors';
 import { createClient, type User } from '@supabase/supabase-js';
+import { sendNotification, setVapidDetails, type PushSubscription as WebPushSubscription } from 'web-push';
 import { RegistrationService } from './src/services/registrationService.js';
 import type { RegistrationRepository } from './src/repositories/RegistrationRepository.js';
 import type { RegistrationData } from './src/types/registration.ts';
@@ -13,6 +14,7 @@ import {
   residentUsername,
   RESIDENT_ACCOUNT_PASSWORD,
 } from './src/utils/residentAccounts.js';
+import { findUsernameEmailMatches } from './src/utils/usernameLogin.js';
 
 export const app = express();
 const port = Number(process.env.API_PORT ?? 4179);
@@ -111,6 +113,48 @@ const supabaseAdmin = supabaseUrl && serviceRoleKey
     })
   : null;
 
+const vapidPublicKey = process.env.VAPID_PUBLIC_KEY ?? '';
+const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY ?? '';
+const vapidSubject = process.env.VAPID_SUBJECT ?? '';
+const isPushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject && supabaseAdmin);
+
+if (isPushConfigured) {
+  setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+}
+
+const authenticatePortalUser = async (req: Request, res: Response): Promise<User | null> => {
+  if (!supabaseAuth) {
+    res.status(503).json({ message: 'Supabase não está configurado no servidor.' });
+    return null;
+  }
+
+  const authorization = req.headers.authorization;
+  const accessToken = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+  if (!accessToken) {
+    res.status(401).json({ message: 'Autenticação necessária.' });
+    return null;
+  }
+
+  try {
+    const { data, error } = await supabaseAuth.auth.getUser(accessToken);
+    if (error || !data.user) {
+      res.status(401).json({ message: 'Sessão inválida ou expirada.' });
+      return null;
+    }
+
+    if (data.user.app_metadata?.must_change_password === true) {
+      res.status(403).json({ message: 'Altere sua senha antes de continuar.' });
+      return null;
+    }
+
+    return data.user;
+  } catch (authError) {
+    console.error('Failed to validate portal session for push notifications:', authError);
+    res.status(503).json({ message: 'Não foi possível validar sua sessão agora.' });
+    return null;
+  }
+};
+
 const authenticateAccountManager = async (req: Request, res: Response): Promise<User | null> => {
   if (!supabaseAuth) {
     res.status(503).json({ message: 'Supabase não está configurado no servidor.' });
@@ -191,27 +235,56 @@ const persistPortalState = async (nextState: Record<string, unknown>) => {
   }
 };
 
-export const validateUserLogin = async (username: string, password: string): Promise<{ username: string; role: string; name: string } | null> => {
+export const validateUserLogin = async (username: string, password: string): Promise<{
+  username: string;
+  role: string;
+  name: string;
+  accessToken: string;
+  refreshToken: string;
+} | null> => {
   const normalized = username.trim();
   if (!normalized || !password || !supabaseAuth) return null;
 
-  const emailCandidates = normalized.includes('@')
-    ? [normalized]
-    : [
-        normalized,
-        `${normalized}@villagio.com`,
-        `${normalized}@villagiodilux.com.br`,
-        `${normalized}@villagio.local`,
-      ];
+  let emailCandidates: string[];
+  if (normalized.includes('@')) {
+    emailCandidates = [normalized];
+  } else {
+    const usernameEmails = supabaseAdmin
+      ? findUsernameEmailMatches(
+          (await listAuthUsers()).flatMap((user) => user.email ? [user.email] : []),
+          normalized,
+        )
+      : null;
+
+    if (usernameEmails && usernameEmails.length > 1) {
+      return null;
+    }
+
+    emailCandidates = usernameEmails?.length === 1
+      ? [usernameEmails[0]]
+      : [
+          normalized,
+          `${normalized}@villagio.com`,
+          `${normalized}@villagiodilux.com.br`,
+          `${normalized}@villagio.local`,
+        ];
+  }
 
   for (const email of emailCandidates) {
-    const { data, error } = await supabaseAuth.auth.signInWithPassword({
+    const loginClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data, error } = await loginClient.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
 
     if (error || !data.user) {
       continue;
+    }
+
+    if (!data.session) {
+      throw new Error('O Supabase autenticou o usuário sem retornar uma sessão.');
     }
 
     const user = data.user;
@@ -224,6 +297,8 @@ export const validateUserLogin = async (username: string, password: string): Pro
       username: user.email ?? normalized,
       role,
       name,
+      accessToken: data.session.access_token,
+      refreshToken: data.session.refresh_token,
     };
   }
 
@@ -232,6 +307,137 @@ export const validateUserLogin = async (username: string, password: string): Pro
 
 app.use(cors());
 app.use(express.json());
+
+app.get('/api/push/public-key', (_req: Request, res: Response) => {
+  if (!isPushConfigured) {
+    return res.status(503).json({ message: 'Notificações push não estão configuradas no servidor.' });
+  }
+
+  return res.json({ publicKey: vapidPublicKey });
+});
+
+app.post('/api/push/subscriptions', async (req: Request, res: Response) => {
+  if (!isPushConfigured || !supabaseAdmin) {
+    return res.status(503).json({ message: 'Notificações push não estão configuradas no servidor.' });
+  }
+
+  const user = await authenticatePortalUser(req, res);
+  if (!user) return;
+  if (user.app_metadata?.role !== 'morador') {
+    return res.status(403).json({ message: 'Somente moradores podem ativar notificações neste dispositivo.' });
+  }
+
+  const subscription = req.body as Partial<WebPushSubscription>;
+  const endpoint = typeof subscription.endpoint === 'string' ? subscription.endpoint : '';
+  const keys = subscription.keys;
+  if (
+    !endpoint.startsWith('https://')
+    || !keys
+    || typeof keys.p256dh !== 'string'
+    || typeof keys.auth !== 'string'
+  ) {
+    return res.status(400).json({ message: 'A inscrição de notificações do dispositivo é inválida.' });
+  }
+
+  const { error } = await supabaseAdmin
+    .from('portal_push_subscriptions')
+    .upsert({ user_id: user.id, endpoint, subscription }, { onConflict: 'endpoint' });
+  if (error) {
+    console.error('Failed to save push subscription:', error.message);
+    return res.status(500).json({ message: 'Não foi possível salvar este dispositivo para notificações.' });
+  }
+
+  return res.json({ success: true });
+});
+
+app.delete('/api/push/subscriptions', async (req: Request, res: Response) => {
+  if (!supabaseAdmin) {
+    return res.status(503).json({ message: 'Supabase Admin não está configurado no servidor.' });
+  }
+
+  const user = await authenticatePortalUser(req, res);
+  if (!user) return;
+
+  const endpoint = typeof req.body?.endpoint === 'string' ? req.body.endpoint : '';
+  if (!endpoint.startsWith('https://')) {
+    return res.status(400).json({ message: 'O endereço de inscrição do dispositivo é inválido.' });
+  }
+
+  const { error } = await supabaseAdmin
+    .from('portal_push_subscriptions')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('endpoint', endpoint);
+  if (error) {
+    console.error('Failed to remove push subscription:', error.message);
+    return res.status(500).json({ message: 'Não foi possível desativar as notificações deste dispositivo.' });
+  }
+
+  return res.json({ success: true });
+});
+
+app.post('/api/admin/notifications', async (req: Request, res: Response) => {
+  if (!isPushConfigured || !supabaseAdmin) {
+    return res.status(503).json({ message: 'Notificações push não estão configuradas no servidor.' });
+  }
+
+  const user = await authenticatePortalUser(req, res);
+  if (!user) return;
+  if (user.app_metadata?.role !== 'admin' && user.app_metadata?.role !== 'sindico') {
+    return res.status(403).json({ message: 'Apenas admin e síndico podem enviar notificações aos moradores.' });
+  }
+
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const body = typeof req.body?.body === 'string' ? req.body.body.trim() : '';
+  const url = typeof req.body?.url === 'string' ? req.body.url.trim() : '/';
+  if (!title || title.length > 80 || !body || body.length > 180 || !url.startsWith('/') || url.startsWith('//')) {
+    return res.status(400).json({ message: 'Título, mensagem ou destino da notificação são inválidos.' });
+  }
+
+  const { data: subscriptions, error } = await supabaseAdmin
+    .from('portal_push_subscriptions')
+    .select('id, subscription');
+  if (error) {
+    console.error('Failed to load push subscriptions:', error.message);
+    return res.status(500).json({ message: 'Não foi possível carregar os dispositivos inscritos.' });
+  }
+
+  let sent = 0;
+  let expired = 0;
+  let failed = 0;
+
+  await Promise.all(subscriptions.map(async (row) => {
+    try {
+      await sendNotification(
+        row.subscription as WebPushSubscription,
+        JSON.stringify({ title, body, url }),
+      );
+      sent += 1;
+    } catch (pushError) {
+      const statusCode = typeof pushError === 'object' && pushError !== null && 'statusCode' in pushError
+        ? pushError.statusCode
+        : undefined;
+      if (statusCode === 404 || statusCode === 410) {
+        const { error: deleteError } = await supabaseAdmin
+          .from('portal_push_subscriptions')
+          .delete()
+          .eq('id', row.id);
+        if (deleteError) {
+          console.error('Failed to remove expired push subscription:', deleteError.message);
+          failed += 1;
+          return;
+        }
+        expired += 1;
+        return;
+      }
+
+      console.error('Failed to send push notification:', pushError);
+      failed += 1;
+    }
+  }));
+
+  return res.json({ sent, expired, failed });
+});
 
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   const username = String(req.body?.username ?? '').trim();
@@ -247,12 +453,18 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     });
   }
 
-  const user = await validateUserLogin(username, password);
-  if (!user) {
-    return res.status(401).json({ message: 'Credenciais inválidas para o Supabase.' });
-  }
+  try {
+    const user = await validateUserLogin(username, password);
+    if (!user) {
+      return res.status(401).json({ message: 'Credenciais inválidas para o Supabase.' });
+    }
 
-  return res.json({ user });
+    const { accessToken, refreshToken, ...profile } = user;
+    return res.json({ user: profile, session: { accessToken, refreshToken } });
+  } catch (error) {
+    console.error('Supabase login validation failed:', error);
+    return res.status(500).json({ message: 'Não foi possível validar seu acesso. Tente novamente.' });
+  }
 });
 
 app.post('/api/auth/password/change', async (req: Request, res: Response) => {

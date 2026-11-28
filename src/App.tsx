@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Bell, CalendarDays, CheckCircle2, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, Users, Wrench, X } from 'lucide-react';
+import { Bell, BellRing, CalendarDays, CheckCircle2, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, Users, Wrench, X } from 'lucide-react';
 import { Button } from './components/ui/Button';
 import { Input } from './components/ui/Input';
 import { hasSupabaseConfig, supabase } from './lib/supabase';
@@ -8,6 +8,8 @@ import { createResidentUnitAccount, listResidentUnitAccounts, resetResidentUnitP
 import { canAccessRoute, getNavigationItems, normalizeRoute, type PortalRole } from './utils/portalAccess';
 import type { AppItem, ContactItem, DocumentItem, EventItem, NoticeItem, PortalConfig, PortalData, ProfessionalItem, ScheduleItem, SuggestionItem, SuggestionStatus } from './types/portal';
 import { defaultPortalFeatures, getEnabledResidentRoutes, isResidentFeatureEnabled, normalizePortalFeatures, portalFeatureOptions, type PortalFeatureFlags } from './utils/portalFeatures';
+import { formatScheduleHours, getActiveScheduleGroups, isScheduleAllowed } from './utils/schedules';
+import { disableDevicePushNotifications, enableDevicePushNotifications, getDevicePushSubscription, isPushAvailable, notifyResidentsAboutPortalChange } from './services/pushNotifications';
 
 type Session = {
   username: string;
@@ -814,6 +816,7 @@ function LoginPage({ onSubmit }: { onSubmit: (credentials: { username: string; p
           <Button type="submit" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? 'Entrando...' : 'ENTRAR'}
           </Button>
+          <p className="text-center text-xs text-slate-500">Sua sessão fica salva neste dispositivo até você sair.</p>
         </form>
       </div>
     </div>
@@ -977,6 +980,7 @@ function AppHeader({
         </div>
 
         <div className="flex items-center gap-3">
+          {session.role === 'morador' && <ResidentNotificationsControl />}
           {onProfileClick ? (
             <button type="button" onClick={onProfileClick} className="max-w-32 truncate rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:max-w-none">
               {session.name}
@@ -993,6 +997,81 @@ function AppHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+function ResidentNotificationsControl() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const supported = isPushAvailable();
+
+  useEffect(() => {
+    if (!supported) return;
+    getDevicePushSubscription()
+      .then(setSubscription)
+      .catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : 'Não foi possível verificar as notificações deste dispositivo.'));
+  }, [supported]);
+
+  const toggleNotifications = async () => {
+    setIsBusy(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      if (subscription) {
+        await disableDevicePushNotifications(subscription);
+        setSubscription(null);
+        setFeedback('Notificações desativadas neste dispositivo.');
+      } else {
+        const nextSubscription = await enableDevicePushNotifications();
+        setSubscription(nextSubscription);
+        setFeedback('Este dispositivo receberá avisos publicados pela administração.');
+      }
+    } catch (toggleError) {
+      setError(toggleError instanceof Error ? toggleError.message : 'Não foi possível atualizar as notificações.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label="Notificações"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((open) => !open)}
+        className={`relative flex h-10 w-10 items-center justify-center rounded-full border ${subscription ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600'} hover:bg-slate-50`}
+      >
+        {subscription ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+      </button>
+      {isOpen && (
+        <div className="absolute right-0 top-12 z-50 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><BellRing className="h-4 w-4" /></div>
+            <div>
+              <h2 className="font-semibold text-slate-900">Notificações</h2>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                {subscription ? 'Este dispositivo está inscrito para receber avisos.' : 'Ative o push para receber informações importantes do condomínio.'}
+              </p>
+            </div>
+          </div>
+          {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
+          {feedback && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">{feedback}</p>}
+          {!supported && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Use um navegador atualizado em uma conexão segura (HTTPS). No iPhone, instale o portal na Tela de Início para habilitar push.</p>}
+          {supported && Notification.permission === 'denied' && !subscription && (
+            <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">As notificações estão bloqueadas pelo navegador. Altere a permissão nas configurações do dispositivo.</p>
+          )}
+          {supported && (
+            <Button type="button" variant={subscription ? 'secondary' : 'primary'} className="mt-4 w-full" disabled={isBusy} onClick={() => void toggleNotifications()}>
+              {isBusy ? 'Aguarde...' : subscription ? 'Desativar neste dispositivo' : 'Ativar notificações'}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1146,6 +1225,54 @@ function AppIcon({ app }: { app: AppItem }) {
   );
 }
 
+function ResidentSchedulesPage({ schedules }: { schedules: ScheduleItem[] }) {
+  const groups = getActiveScheduleGroups(schedules);
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader title="HORÁRIOS" subtitle="Dias e horários de funcionamento" />
+      {groups.length ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {groups.map(({ category, items }) => (
+            <section key={category} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
+                <h2 className="text-lg font-semibold text-slate-900">{category}</h2>
+                <p className="mt-1 text-xs text-slate-500">{items.length} período(s) informado(s)</p>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {items.map((item) => {
+                  const allowed = isScheduleAllowed(item);
+                  return (
+                    <article key={item.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-slate-800">{item.day || 'Dias e horários'}</h3>
+                        {(item.description || item.observation) && (
+                          <p className="mt-1 text-sm leading-6 text-slate-600">{item.description || item.observation}</p>
+                        )}
+                        {item.observation && item.description && item.observation !== item.description && (
+                          <p className="mt-2 text-xs leading-5 text-slate-500">{item.observation}</p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end">
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${allowed ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                          {allowed ? 'Permitido' : 'Não permitido'}
+                        </span>
+                        <span className="text-sm font-semibold text-slate-900">{formatScheduleHours(item)}</span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <EmptyState label="Nenhum horário ativo no momento." />
+      )}
+    </div>
+  );
+}
+
 function ResidentPages({ route, data, onNavigate, session, onDataChange, onRefresh, onProfileNameChange }: { route: string; data: PortalData; onNavigate: (path: string) => void; session: Session; onDataChange: (next: PortalData) => void; onRefresh: () => Promise<PortalData>; onProfileNameChange: (name: string) => Promise<void> }) {
   const todayIso = getTodayIso();
   const todayEvents = data.events.filter((event) => event.status === 'ATIVO' && event.date === todayIso);
@@ -1192,37 +1319,7 @@ function ResidentPages({ route, data, onNavigate, session, onDataChange, onRefre
       );
 
     case '/horarios':
-      return (
-        <div className="space-y-6">
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-xs uppercase tracking-[0.2em] text-emerald-700">HORÁRIOS</p>
-            <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">Obras e mudanças</h2>
-          </div>
-          {data.schedules.filter((entry) => entry.status === 'ATIVO').length ? (
-            <div className="space-y-4">
-              {[
-                { key: 'dias-da-semana', label: 'Segunda a sexta', fallback: '08:00 às 19:00' },
-                { key: 'sabado', label: 'Sábado', fallback: '09:00 às 14:00' },
-                { key: 'domingo-e-feriados', label: 'Domingo e feriados', fallback: 'Não permitidos' },
-              ].map(({ key, label, fallback }) => {
-                const item = data.schedules.find((entry) => entry.status === 'ATIVO' && entry.dayType === key) ?? data.schedules.find((entry) => entry.status === 'ATIVO' && entry.day === label);
-                const displayText = !item || item.allowed === 'NÃO' || item.startTime === '-' || item.endTime === '-'
-                  ? 'Não permitidos'
-                  : `${item.startTime} às ${item.endTime}`;
-
-                return (
-                  <div key={key} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <p className="text-xs uppercase tracking-[0.18em] text-emerald-700">{label}</p>
-                    <p className="mt-3 text-base font-semibold leading-6 text-slate-900">{displayText || fallback}</p>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <EmptyState label="Nenhum horário cadastrado." />
-          )}
-        </div>
-      );
+      return <ResidentSchedulesPage schedules={data.schedules} />;
 
     case '/cronograma':
       return <CalendarPage data={data} />;
@@ -1570,47 +1667,59 @@ function AdminPages({ route, data, session, onNavigate, onRefresh, lastSyncedAt,
     setResourceData(data);
   }, [data]);
 
-  const updateResource = async (resource: keyof PortalData, entities: PortalResourceItem[]) => {
+  const updateResource = async (resource: keyof PortalData, entities: PortalResourceItem[], notifyResidents = false) => {
     const next = { ...resourceData, [resource]: entities } as PortalData;
     setResourceData(next);
     onDataChange(next);
 
     await persistPortalData(next);
 
-    await fetch(`/api/portal/${resource}`, {
+    const response = await fetch(`/api/portal/${resource}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(entities),
     });
+    if (!response.ok) {
+      throw new Error(`Não foi possível salvar ${String(resource)} (HTTP ${response.status}).`);
+    }
 
     const fresh = await onRefresh();
     setResourceData(fresh);
     onDataChange(fresh);
+    if (notifyResidents) {
+      await notifyResidentsAboutPortalChange(String(resource));
+    }
   };
 
   switch (route) {
     case '/admin':
     case '/admin/configuracoes':
-      return <ConfigPage config={resourceData.config} onSave={async (config) => {
+      return <ConfigPage config={resourceData.config} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (config, notifyResidents) => {
         const next = { ...resourceData, config };
         setResourceData(next);
         await persistPortalData(next);
-        await fetch('/api/portal/config', {
+        const response = await fetch('/api/portal/config', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(config),
         });
+        if (!response.ok) {
+          throw new Error(`Não foi possível salvar configurações (HTTP ${response.status}).`);
+        }
         await onRefresh();
+        if (notifyResidents) {
+          await notifyResidentsAboutPortalChange('config');
+        }
       }} />;
 
     case '/admin/contatos':
-      return <AdminCrudPage resource="contacts" title="Contatos" data={resourceData.contacts as ContactItem[]} onSave={async (items) => updateResource('contacts', items)} />;
+      return <AdminCrudPage resource="contacts" title="Contatos" data={resourceData.contacts as ContactItem[]} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (items, notifyResidents) => updateResource('contacts', items, notifyResidents)} />;
     case '/admin/horarios':
-      return <AdminCrudPage resource="schedules" title="Horários" data={resourceData.schedules as ScheduleItem[]} onSave={async (items) => updateResource('schedules', items)} />;
+      return <AdminSchedulesPage data={resourceData.schedules} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (items, notifyResidents) => updateResource('schedules', items, notifyResidents)} />;
     case '/admin/cronograma':
-      return <AdminCrudPage resource="events" title="Cronograma" data={resourceData.events as EventItem[]} onSave={async (items) => updateResource('events', items)} />;
+      return <AdminCrudPage resource="events" title="Cronograma" data={resourceData.events as EventItem[]} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (items, notifyResidents) => updateResource('events', items, notifyResidents)} />;
     case '/admin/apps':
-      return <AdminCrudPage resource="apps" title="Apps" data={resourceData.apps as AppItem[]} onSave={async (items) => updateResource('apps', items)} />;
+      return <AdminCrudPage resource="apps" title="Apps" data={resourceData.apps as AppItem[]} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (items, notifyResidents) => updateResource('apps', items, notifyResidents)} />;
     case '/admin/sugestoes':
       return <AdminSuggestionPage suggestions={resourceData.suggestions as SuggestionItem[]} onSave={async (items) => updateResource('suggestions', items)} />;
     case '/admin/usuarios':
@@ -1618,7 +1727,7 @@ function AdminPages({ route, data, session, onNavigate, onRefresh, lastSyncedAt,
         ? <AdminUsersPage />
         : <div />;
     case '/admin/documentos':
-      return <AdminCrudPage resource="documents" title="Documentos" data={resourceData.documents as DocumentItem[]} onSave={async (items) => updateResource('documents', items)} />;
+      return <AdminCrudPage resource="documents" title="Documentos" data={resourceData.documents as DocumentItem[]} allowNotifications={session.role === 'admin' || session.role === 'sindico'} onSave={async (items, notifyResidents) => updateResource('documents', items, notifyResidents)} />;
     default:
       return <div />;
   }
@@ -1783,20 +1892,214 @@ function AdminUsersPage() {
   );
 }
 
+type ScheduleDraft = {
+  category: string;
+  title: string;
+  dayType: string;
+  day: string;
+  startTime: string;
+  endTime: string;
+  allowed: string;
+  description: string;
+  observation: string;
+  status: ScheduleItem['status'];
+};
+
+const emptyScheduleDraft = (): ScheduleDraft => ({
+  category: '',
+  title: '',
+  dayType: 'dias-da-semana',
+  day: '',
+  startTime: '',
+  endTime: '',
+  allowed: 'SIM',
+  description: '',
+  observation: '',
+  status: 'ATIVO',
+});
+
+function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: ScheduleItem[]; onSave: (items: ScheduleItem[], notifyResidents: boolean) => Promise<void>; allowNotifications: boolean }) {
+  const [items, setItems] = useState(data);
+  const [draft, setDraft] = useState<ScheduleDraft>(emptyScheduleDraft);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [notifyResidents, setNotifyResidents] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  useEffect(() => setItems(data), [data]);
+
+  const saveItems = async (nextItems: ScheduleItem[], shouldNotify = notifyResidents) => {
+    setItems(nextItems);
+    setIsSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await onSave(nextItems, shouldNotify);
+      setFeedback(shouldNotify ? 'Horários salvos e aviso enviado aos dispositivos inscritos.' : 'Horários salvos.');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Não foi possível concluir o salvamento dos horários.');
+    } finally {
+      setIsSaving(false);
+      setNotifyResidents(false);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const category = draft.category.trim();
+    const day = draft.day.trim();
+    if (!category || !day) {
+      setError('Informe a categoria e o dia ou período.');
+      return;
+    }
+
+    const nextItem: ScheduleItem = {
+      ...draft,
+      id: editingId ?? crypto.randomUUID(),
+      category,
+      title: category,
+      day,
+      startTime: draft.startTime || '-',
+      endTime: draft.endTime || '-',
+      description: draft.description.trim(),
+      observation: draft.observation.trim(),
+    };
+    const nextItems = editingId
+      ? items.map((item) => item.id === editingId ? nextItem : item)
+      : [...items, nextItem];
+
+    setDraft(emptyScheduleDraft());
+    setEditingId(null);
+    await saveItems(nextItems);
+  };
+
+  const handleEdit = (item: ScheduleItem) => {
+    setEditingId(item.id);
+    setDraft({
+      category: item.category,
+      title: item.title ?? item.category,
+      dayType: item.dayType ?? 'dias-da-semana',
+      day: item.day ?? '',
+      startTime: item.startTime ?? '',
+      endTime: item.endTime ?? '',
+      allowed: String(item.allowed ?? 'SIM'),
+      description: item.description ?? '',
+      observation: item.observation ?? '',
+      status: item.status,
+    });
+    setError(null);
+  };
+
+  const groups = new Map<string, ScheduleItem[]>();
+  for (const item of items) {
+    const category = item.category.trim() || item.title?.trim() || 'Outros horários';
+    groups.set(category, [...(groups.get(category) ?? []), item]);
+  }
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader title="HORÁRIOS" subtitle="Cadastre categorias e períodos" />
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="mb-5">
+          <h2 className="text-lg font-semibold text-slate-900">{editingId ? 'Editar período' : 'Adicionar horário'}</h2>
+          <p className="mt-1 text-sm text-slate-600">Use categorias como Obras e mudanças, Encomendas ou Feirinha noturna. Reutilize o nome para agrupar vários dias.</p>
+        </div>
+        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Input label="Categoria" required placeholder="Ex.: Encomendas" value={draft.category} onChange={(event) => setDraft((current) => ({ ...current, category: event.target.value }))} />
+          <Input label="Dia ou período" required placeholder="Ex.: Todos os dias ou às terças-feiras" value={draft.day} onChange={(event) => setDraft((current) => ({ ...current, day: event.target.value }))} />
+          <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+            <span>Permissão</span>
+            <select value={String(draft.allowed)} onChange={(event) => setDraft((current) => ({ ...current, allowed: event.target.value }))} className="min-h-11 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900">
+              <option value="SIM">Permitido</option>
+              <option value="NÃO">Não permitido</option>
+            </select>
+          </label>
+          <Input label="Hora de início" type="time" value={draft.startTime} onChange={(event) => setDraft((current) => ({ ...current, startTime: event.target.value }))} />
+          <Input label="Hora de fim" type="time" value={draft.endTime} onChange={(event) => setDraft((current) => ({ ...current, endTime: event.target.value }))} />
+          <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+            <span>Status</span>
+            <select value={draft.status} onChange={(event) => setDraft((current) => ({ ...current, status: event.target.value as ScheduleItem['status'] }))} className="min-h-11 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900">
+              <option value="ATIVO">Ativo</option>
+              <option value="INATIVO">Inativo</option>
+            </select>
+          </label>
+          <Input label="Descrição (opcional)" value={draft.description} onChange={(event) => setDraft((current) => ({ ...current, description: event.target.value }))} className="sm:col-span-2" />
+          <Input label="Observação (opcional)" value={draft.observation} onChange={(event) => setDraft((current) => ({ ...current, observation: event.target.value }))} />
+          {error && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 sm:col-span-2 lg:col-span-3">{error}</p>}
+          {feedback && <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 sm:col-span-2 lg:col-span-3">{feedback}</p>}
+          {allowNotifications && (
+            <label className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-slate-700 sm:col-span-2 lg:col-span-3">
+              <input type="checkbox" checked={notifyResidents} onChange={(event) => setNotifyResidents(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+              <span><strong>Notificar moradores por push</strong><span className="mt-1 block text-xs text-slate-600">Envia um aviso aos dispositivos que ativaram notificações depois de salvar.</span></span>
+            </label>
+          )}
+          <div className="flex justify-end gap-3 sm:col-span-2 lg:col-span-3">
+            {editingId && <Button type="button" variant="secondary" onClick={() => { setEditingId(null); setDraft(emptyScheduleDraft()); setError(null); }}>Cancelar</Button>}
+            <Button type="submit" disabled={isSaving}>{isSaving ? 'Salvando...' : editingId ? 'Salvar alterações' : 'Adicionar horário'}</Button>
+          </div>
+        </form>
+      </div>
+
+      {groups.size ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {Array.from(groups, ([category, categoryItems]) => (
+            <section key={category} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
+                <h2 className="font-semibold text-slate-900">{category}</h2>
+                <p className="mt-1 text-xs text-slate-500">{categoryItems.length} período(s)</p>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {categoryItems.map((item) => (
+                  <div key={item.id} className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="font-medium text-slate-800">{item.day || 'Período não informado'}</p>
+                        <p className="mt-1 text-sm text-slate-600">{formatScheduleHours(item)}</p>
+                        {item.description && <p className="mt-2 text-xs text-slate-500">{item.description}</p>}
+                        {item.observation && <p className="mt-1 text-xs text-slate-500">{item.observation}</p>}
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase ${item.status === 'ATIVO' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                        {item.status === 'ATIVO' ? 'Ativo' : 'Inativo'}
+                      </span>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => handleEdit(item)} className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">Editar</button>
+                      <button type="button" onClick={() => void saveItems(items.filter((entry) => entry.id !== item.id))} disabled={isSaving} className="rounded-full bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700">Excluir</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <EmptyState label="Nenhum horário cadastrado." />
+      )}
+    </div>
+  );
+}
+
 function AdminCrudPage<T extends { id: string; status?: string }>({
   resource,
   title,
   data,
   onSave,
+  allowNotifications = false,
 }: {
   resource: string;
   title: string;
   data: T[];
-  onSave: (items: T[]) => Promise<void>;
+  onSave: (items: T[], notifyResidents?: boolean) => Promise<void>;
+  allowNotifications?: boolean;
 }) {
   const [items, setItems] = useState<T[]>(data);
   const [draft, setDraft] = useState<Partial<T>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [notifyResidents, setNotifyResidents] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setItems(data);
@@ -1834,13 +2137,35 @@ function AdminCrudPage<T extends { id: string; status?: string }>({
     setItems(nextItems);
     setDraft({});
     setEditingId(null);
-    await onSave(nextItems);
+    setIsSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await onSave(nextItems, notifyResidents);
+      setFeedback(notifyResidents ? 'Alterações salvas e aviso enviado aos dispositivos inscritos.' : 'Alterações salvas.');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : `Não foi possível salvar ${title.toLowerCase()}.`);
+    } finally {
+      setIsSaving(false);
+      setNotifyResidents(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
     const nextItems = items.filter((item) => item.id !== id);
     setItems(nextItems);
-    await onSave(nextItems);
+    setIsSaving(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await onSave(nextItems, notifyResidents);
+      setFeedback(notifyResidents ? 'Registro excluído e aviso enviado aos dispositivos inscritos.' : 'Registro excluído.');
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : `Não foi possível salvar ${title.toLowerCase()}.`);
+    } finally {
+      setIsSaving(false);
+      setNotifyResidents(false);
+    }
   };
 
   const handleEdit = (item: T) => {
@@ -1871,9 +2196,17 @@ function AdminCrudPage<T extends { id: string; status?: string }>({
               />
             );
           })}
+          {error && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 md:col-span-2 xl:col-span-3">{error}</p>}
+          {feedback && <p role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 md:col-span-2 xl:col-span-3">{feedback}</p>}
+          {allowNotifications && (
+            <label className="flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-slate-700 md:col-span-2 xl:col-span-3">
+              <input type="checkbox" checked={notifyResidents} onChange={(event) => setNotifyResidents(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+              <span><strong>Notificar moradores por push</strong><span className="mt-1 block text-xs text-slate-600">Ao salvar, envia um aviso aos dispositivos que ativaram notificações.</span></span>
+            </label>
+          )}
           <div className="md:col-span-2 xl:col-span-3 flex justify-end gap-3 pt-2">
-            <Button type="button" variant="secondary" onClick={() => { setDraft({}); setEditingId(null); }}>Cancelar</Button>
-            <Button type="submit">{editingId ? 'Salvar' : 'Adicionar'}</Button>
+            <Button type="button" variant="secondary" onClick={() => { setDraft({}); setEditingId(null); }} disabled={isSaving}>Cancelar</Button>
+            <Button type="submit" disabled={isSaving}>{isSaving ? 'Salvando...' : editingId ? 'Salvar' : 'Adicionar'}</Button>
           </div>
         </form>
       </div>
@@ -1897,7 +2230,7 @@ function AdminCrudPage<T extends { id: string; status?: string }>({
                   <td className="px-4 py-3">{renderStatusBadge((item as Record<string, string>).status ?? 'ATIVO')}</td>
                   <td className="space-x-2 px-4 py-3">
                     <button onClick={() => handleEdit(item)} className="rounded-full bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700">Editar</button>
-                    <button onClick={() => handleDelete(item.id)} className="rounded-full bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-700">Excluir</button>
+                    <button type="button" onClick={() => void handleDelete(item.id)} disabled={isSaving} className="rounded-full bg-rose-100 px-3 py-1.5 text-xs font-medium text-rose-700 disabled:opacity-50">Excluir</button>
                   </td>
                 </tr>
               ))}
@@ -1909,8 +2242,12 @@ function AdminCrudPage<T extends { id: string; status?: string }>({
   );
 }
 
-function ConfigPage({ config, onSave }: { config: PortalConfig; onSave: (config: PortalConfig) => Promise<void> }) {
+function ConfigPage({ config, onSave, allowNotifications = false }: { config: PortalConfig; onSave: (config: PortalConfig, notifyResidents?: boolean) => Promise<void>; allowNotifications?: boolean }) {
   const [draft, setDraft] = useState<PortalConfig>(config);
+  const [notifyResidents, setNotifyResidents] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   return (
     <div className="space-y-6">
@@ -1951,8 +2288,29 @@ function ConfigPage({ config, onSave }: { config: PortalConfig; onSave: (config:
             ))}
           </div>
         </div>
+        {allowNotifications && (
+          <label className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-slate-700">
+            <input type="checkbox" checked={notifyResidents} onChange={(event) => setNotifyResidents(event.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+            <span><strong>Notificar moradores por push</strong><span className="mt-1 block text-xs text-slate-600">Ao salvar, envia um aviso aos dispositivos que ativaram notificações.</span></span>
+          </label>
+        )}
+        {error && <p role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+        {feedback && <p role="status" className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{feedback}</p>}
         <div className="mt-5 flex justify-end">
-          <Button onClick={() => onSave(draft)}>Salvar configurações</Button>
+          <Button disabled={isSaving} onClick={async () => {
+            setIsSaving(true);
+            setError(null);
+            setFeedback(null);
+            try {
+              await onSave(draft, notifyResidents);
+              setFeedback(notifyResidents ? 'Configurações salvas e aviso enviado aos dispositivos inscritos.' : 'Configurações salvas.');
+            } catch (saveError) {
+              setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar as configurações.');
+            } finally {
+              setIsSaving(false);
+              setNotifyResidents(false);
+            }
+          }}>{isSaving ? 'Salvando...' : 'Salvar configurações'}</Button>
         </div>
       </div>
     </div>

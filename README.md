@@ -72,6 +72,12 @@ Na tela **Administração > Usuários**, o síndico e o admin podem criar vária
 
 Uma alteração futura de senha deve ser solicitada ao síndico ou ao admin, que pode redefinir individualmente a senha pela mesma tela. O próximo login volta a exigir uma senha pessoal. O frontend nunca recebe a chave de serviço: as operações administrativas são executadas pela API do servidor e exigem `SUPABASE_SERVICE_ROLE_KEY`.
 
+O login aceita o e-mail completo ou somente o nome de usuário antes do `@` (por exemplo, `luiz@email.com.br` ou `luiz`). O usuário curto precisa corresponder a um único e-mail cadastrado; se mais de uma conta usar o mesmo nome antes do `@`, entre com o e-mail completo.
+
+O acesso autenticado é mantido no armazenamento local do dispositivo pelo Supabase e continua disponível ao reabrir o portal, até que o morador saia da conta ou a sessão expire/revogação ocorra.
+
+Na tela **Administração > Horários**, é possível cadastrar categorias livres (por exemplo, **Encomendas** e **Feirinha noturna**) e adicionar os dias, períodos, faixas de horário, permissões e observações de cada uma. A área do morador agrupa os períodos ativos por categoria.
+
 As permissões de gestão são lidas de `app_metadata.role`, que não pode ser alterado pelo próprio usuário. Para sincronizar os perfis de gestão existentes com esse campo protegido, execute uma vez `npm run sync:supabase-roles` com as variáveis do Supabase disponíveis no ambiente local. O script atualiza somente os perfis conhecidos que já existem, não cria usuários e não altera senhas.
 
 ### Preferências e funcionalidades do portal
@@ -81,6 +87,19 @@ O tema claro ou escuro acompanha automaticamente a preferência de aparência co
 Em **Administração > Configurações do Portal**, os responsáveis podem ativar ou desativar os módulos **Início**, **Horários**, **Cronograma**, **Contatos**, **Sugestões** e **Apps**. Módulos desativados deixam de aparecer na navegação dos moradores e suas rotas não ficam acessíveis para eles. Configurações existentes sem essas opções mantêm todos os módulos ativos.
 
 O **Cronograma** abre no mês, dia e ano locais do dispositivo. O calendário continua permitindo navegar para outros meses e consultar os eventos cadastrados.
+
+### Notificações push
+
+Moradores podem ativar notificações pelo ícone de sino no portal. No painel administrativo, ao alterar horários, cronograma, contatos, apps, documentos ou configurações, marque **Notificar moradores por push** para enviar o aviso somente depois de salvar. Apenas dispositivos que aceitaram as notificações recebem os avisos.
+
+Para habilitar o serviço:
+
+1. Execute a migração `supabase/migrations/20261128000000_push_notifications.sql` no SQL Editor do projeto Supabase.
+2. Gere um par de chaves VAPID com `npx web-push generate-vapid-keys`.
+3. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `VAPID_SUBJECT` no ambiente do servidor/Vercel. Mantenha a chave privada apenas no servidor; as mesmas variáveis podem ser definidas no `.env.local` para desenvolvimento. A API publica somente a chave pública.
+4. Faça novo deploy do portal após configurar as variáveis.
+
+O push requer HTTPS e autorização explícita no navegador. Em iPhone/iPad com iOS/iPadOS 16.4 ou posterior, o morador deve adicionar o portal à Tela de Início e abrir a versão instalada antes de ativar as notificações. A entrega depende também das permissões e configurações de economia de bateria do dispositivo.
 
 ### Segurança
 
