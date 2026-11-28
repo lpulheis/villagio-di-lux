@@ -772,7 +772,7 @@ function LoginPage({ onSubmit }: { onSubmit: (credentials: { username: string; p
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_#f4fdf8_0%,_#edf7f2_25%,_#f8fafc_60%,_#f1f5f9_100%)] px-4 py-8">
       <div className="w-full max-w-md rounded-[30px] border border-slate-200 bg-white/90 p-6 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-sm md:p-8">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center overflow-hidden rounded-[28px] border border-emerald-200 bg-white shadow-[0_10px_30px_rgba(36,94,112,0.14)]">
+          <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center overflow-hidden rounded-[28px] bg-white shadow-[0_10px_30px_rgba(36,94,112,0.14)]">
             <img
               src="/villagio-icon.jpg"
               alt="Villagio Di Lux"
@@ -871,7 +871,7 @@ function ChangePasswordPage({
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_#f4fdf8_0%,_#edf7f2_25%,_#f8fafc_60%,_#f1f5f9_100%)] px-4 py-8">
       <div className="w-full max-w-md rounded-[30px] border border-slate-200 bg-white/90 p-6 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-sm md:p-8">
         <div className="mb-7 text-center">
-          <img src="/villagio-icon.jpg" alt="Villagio Di Lux" className="mx-auto mb-5 h-20 w-20 rounded-3xl object-cover shadow-sm ring-1 ring-slate-200" />
+          <img src="/villagio-icon.jpg" alt="Villagio Di Lux" className="mx-auto mb-5 h-20 w-20 rounded-3xl object-cover shadow-sm" />
           <p className="text-[10px] font-medium uppercase tracking-[0.38em] text-emerald-700">Primeiro acesso</p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">Complete seu perfil</h1>
           <p className="mt-3 text-sm text-slate-600">Confirme seu nome e crie uma senha pessoal para continuar.</p>
@@ -956,11 +956,11 @@ function AppHeader({
           <img
             src="/villagio-icon.jpg"
             alt="Villagio Di Lux"
-            className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200 sm:h-11 sm:w-11"
+            className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-sm sm:h-11 sm:w-11"
           />
           <div className="min-w-0">
             <p className="whitespace-nowrap text-[13px] font-bold tracking-tight text-slate-900 sm:text-base">VILLAGIO DI LUX</p>
-            <p className="hidden text-[10px] uppercase tracking-[0.14em] text-slate-500 sm:block">Portal do morador</p>
+            <p className="text-[9px] uppercase tracking-[0.12em] text-slate-500 sm:text-[10px] sm:tracking-[0.14em]">Portal do morador</p>
           </div>
         </div>
 
@@ -1263,7 +1263,7 @@ function AppIcon({ app }: { app: AppItem }) {
       <img
         src={app.icon}
         alt={app.name}
-        className="h-12 w-12 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200"
+        className="h-12 w-12 rounded-2xl object-cover shadow-sm"
       />
     );
   }
