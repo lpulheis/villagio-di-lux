@@ -8,8 +8,8 @@ import { createResidentUnitAccount, listResidentUnitAccounts, resetResidentUnitP
 import { canAccessRoute, getNavigationItems, normalizeRoute, type PortalRole } from './utils/portalAccess';
 import type { AppItem, ContactItem, DocumentItem, EventItem, NoticeItem, PortalConfig, PortalData, ProfessionalItem, ScheduleItem, SuggestionItem, SuggestionStatus } from './types/portal';
 import { defaultPortalFeatures, getEnabledResidentRoutes, isResidentFeatureEnabled, normalizePortalFeatures, portalFeatureOptions, type PortalFeatureFlags } from './utils/portalFeatures';
-import { formatScheduleHours, getActiveScheduleGroups, isScheduleAllowed } from './utils/schedules';
-import { disableDevicePushNotifications, enableDevicePushNotifications, getDevicePushSubscription, isPushAvailable, notifyResidentsAboutPortalChange } from './services/pushNotifications';
+import { formatScheduleHours, getActiveScheduleGroups, isScheduleAllowed, renameScheduleCategory } from './utils/schedules';
+import { disableDevicePushNotifications, enableDevicePushNotifications, getDevicePushSubscription, getVisiblePushNotifications, isPushAvailable, notifyResidentsAboutPortalChange } from './services/pushNotifications';
 
 type Session = {
   username: string;
@@ -744,6 +744,10 @@ function App() {
         )}
       </div>
 
+      {session.role === 'morador' && (
+        <ResidentNotificationsControl showSettings={routeState.path === '/perfil'} />
+      )}
+
       {session.role === 'morador' ? (
         <BottomNavigation currentRoute={routeState.path} onNavigate={navigate} features={portalData.config.features} />
       ) : (
@@ -980,7 +984,6 @@ function AppHeader({
         </div>
 
         <div className="flex items-center gap-3">
-          {session.role === 'morador' && <ResidentNotificationsControl />}
           {onProfileClick ? (
             <button type="button" onClick={onProfileClick} className="max-w-32 truncate rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:max-w-none">
               {session.name}
@@ -1000,9 +1003,10 @@ function AppHeader({
   );
 }
 
-function ResidentNotificationsControl() {
+function ResidentNotificationsControl({ showSettings = false }: { showSettings?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const [subscription, setSubscription] = useState<PushSubscription | null>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState<Notification[]>([]);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -1015,6 +1019,41 @@ function ResidentNotificationsControl() {
       .catch((loadError: unknown) => setError(loadError instanceof Error ? loadError.message : 'Não foi possível verificar as notificações deste dispositivo.'));
   }, [supported]);
 
+  useEffect(() => {
+    if (!supported || !subscription) return;
+
+    let isMounted = true;
+    const refreshNotifications = () => {
+      void getVisiblePushNotifications()
+        .then((notifications) => {
+          if (isMounted) setUnreadNotifications(notifications);
+        })
+        .catch((loadError: unknown) => {
+          if (isMounted) setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar as notificações.');
+        });
+    };
+    const onServiceWorkerMessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === 'PUSH_RECEIVED' || event.data?.type === 'PUSH_OPENED') {
+        refreshNotifications();
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshNotifications();
+    };
+
+    refreshNotifications();
+    navigator.serviceWorker.addEventListener('message', onServiceWorkerMessage);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', refreshNotifications);
+
+    return () => {
+      isMounted = false;
+      navigator.serviceWorker.removeEventListener('message', onServiceWorkerMessage);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', refreshNotifications);
+    };
+  }, [supported, subscription]);
+
   const toggleNotifications = async () => {
     setIsBusy(true);
     setError(null);
@@ -1023,6 +1062,7 @@ function ResidentNotificationsControl() {
       if (subscription) {
         await disableDevicePushNotifications(subscription);
         setSubscription(null);
+        setUnreadNotifications([]);
         setFeedback('Notificações desativadas neste dispositivo.');
       } else {
         const nextSubscription = await enableDevicePushNotifications();
@@ -1036,19 +1076,45 @@ function ResidentNotificationsControl() {
     }
   };
 
+  const openUnreadNotification = (notification: Notification) => {
+    const targetUrl = notification.data?.url;
+    notification.close();
+    if (typeof targetUrl === 'string' && targetUrl.startsWith('/#')) {
+      window.location.hash = targetUrl.slice(2);
+    }
+    void getVisiblePushNotifications().then(setUnreadNotifications);
+  };
+
+  const markAllRead = () => {
+    unreadNotifications.forEach((notification) => notification.close());
+    setUnreadNotifications([]);
+    setIsOpen(false);
+  };
+
+  if (!unreadNotifications.length && !showSettings) {
+    return null;
+  }
+
   return (
-    <div className="relative">
+    <div className={`fixed right-4 z-50 ${showSettings ? 'top-20 md:top-24' : 'bottom-24 md:bottom-6'}`}>
       <button
         type="button"
-        aria-label="Notificações"
+        aria-label={unreadNotifications.length ? `${unreadNotifications.length} notificações não lidas` : 'Configurar notificações'}
         aria-expanded={isOpen}
         onClick={() => setIsOpen((open) => !open)}
-        className={`relative flex h-10 w-10 items-center justify-center rounded-full border ${subscription ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-white text-slate-600'} hover:bg-slate-50`}
+        className={`relative flex h-12 items-center justify-center gap-2 rounded-full border border-emerald-200 bg-white px-3 text-emerald-700 shadow-lg hover:bg-emerald-50 ${unreadNotifications.length ? 'w-12' : 'px-4'}`}
       >
-        {subscription ? <BellRing className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+        {unreadNotifications.length ? (
+          <>
+            <BellRing className="h-5 w-5" />
+            <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">{unreadNotifications.length}</span>
+          </>
+        ) : (
+          <span className="text-xs font-semibold">Configurar push</span>
+        )}
       </button>
       {isOpen && (
-        <div className="absolute right-0 top-12 z-50 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+        <div className={`absolute right-0 ${showSettings ? 'top-14' : 'bottom-14'} w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl`}>
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><BellRing className="h-4 w-4" /></div>
             <div>
@@ -1058,6 +1124,17 @@ function ResidentNotificationsControl() {
               </p>
             </div>
           </div>
+          {unreadNotifications.length > 0 && (
+            <div className="mt-3 space-y-2">
+              {unreadNotifications.map((notification, index) => (
+                <button key={`${notification.title}-${index}`} type="button" onClick={() => openUnreadNotification(notification)} className="block w-full rounded-xl border border-slate-200 p-3 text-left hover:bg-slate-50">
+                  <span className="block text-sm font-semibold text-slate-900">{notification.title}</span>
+                  {notification.body && <span className="mt-1 block text-xs leading-5 text-slate-600">{notification.body}</span>}
+                </button>
+              ))}
+              <button type="button" onClick={markAllRead} className="w-full rounded-xl px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Marcar todas como lidas</button>
+            </div>
+          )}
           {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{error}</p>}
           {feedback && <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-700">{feedback}</p>}
           {!supported && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Use um navegador atualizado em uma conexão segura (HTTPS). No iPhone, instale o portal na Tela de Início para habilitar push.</p>}
@@ -1922,6 +1999,8 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
   const [items, setItems] = useState(data);
   const [draft, setDraft] = useState<ScheduleDraft>(emptyScheduleDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
+  const [categoryNameDraft, setCategoryNameDraft] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [notifyResidents, setNotifyResidents] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1991,6 +2070,20 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
     setError(null);
   };
 
+  const handleRenameCategory = async (currentCategory: string) => {
+    const newCategory = categoryNameDraft.trim();
+    if (!newCategory) {
+      setError('O nome da categoria não pode ficar vazio.');
+      return;
+    }
+
+    const nextItems = renameScheduleCategory(items, currentCategory, newCategory);
+
+    setEditingCategory(null);
+    setCategoryNameDraft('');
+    await saveItems(nextItems);
+  };
+
   const groups = new Map<string, ScheduleItem[]>();
   for (const item of items) {
     const category = item.category.trim() || item.title?.trim() || 'Outros horários';
@@ -2046,8 +2139,31 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
           {Array.from(groups, ([category, categoryItems]) => (
             <section key={category} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
-                <h2 className="font-semibold text-slate-900">{category}</h2>
-                <p className="mt-1 text-xs text-slate-500">{categoryItems.length} período(s)</p>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    {editingCategory === category ? (
+                      <form onSubmit={(event) => { event.preventDefault(); void handleRenameCategory(category); }} className="flex gap-2">
+                        <input autoFocus aria-label="Nome da categoria" value={categoryNameDraft} onChange={(event) => setCategoryNameDraft(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900" />
+                        <button type="submit" disabled={isSaving} className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Salvar</button>
+                        <button type="button" onClick={() => { setEditingCategory(null); setCategoryNameDraft(''); }} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">Cancelar</button>
+                      </form>
+                    ) : (
+                      <>
+                        <h2 className="font-semibold text-slate-900">{category}</h2>
+                        <p className="mt-1 text-xs text-slate-500">{categoryItems.length} período(s)</p>
+                      </>
+                    )}
+                  </div>
+                  {editingCategory !== category && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditingCategory(category); setCategoryNameDraft(category); setError(null); }}
+                      className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-100"
+                    >
+                      Renomear
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="divide-y divide-slate-100">
                 {categoryItems.map((item) => (

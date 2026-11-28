@@ -14,7 +14,14 @@ self.addEventListener('push', (event) => {
     badge: '/villagio-icon.jpg',
   };
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, options),
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        client.postMessage({ type: 'PUSH_RECEIVED' });
+      }
+    }),
+  ]));
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -30,6 +37,7 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
+      client.postMessage({ type: 'PUSH_OPENED' });
       if ('focus' in client) {
         await client.navigate(targetUrl);
         return client.focus();

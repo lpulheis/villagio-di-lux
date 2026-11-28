@@ -57,6 +57,15 @@ export const getDevicePushSubscription = async (): Promise<PushSubscription | nu
   return registration?.pushManager.getSubscription() ?? null;
 };
 
+export const getVisiblePushNotifications = async (): Promise<Notification[]> => {
+  if (!isPushAvailable()) {
+    return [];
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  return registration ? registration.getNotifications() : [];
+};
+
 const decodeVapidKey = (key: string): ArrayBuffer => {
   const padding = '='.repeat((4 - key.length % 4) % 4);
   const base64 = `${key}${padding}`.replace(/-/g, '+').replace(/_/g, '/');

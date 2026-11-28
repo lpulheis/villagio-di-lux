@@ -76,7 +76,7 @@ O login aceita o e-mail completo ou somente o nome de usuário antes do `@` (por
 
 O acesso autenticado é mantido no armazenamento local do dispositivo pelo Supabase e continua disponível ao reabrir o portal, até que o morador saia da conta ou a sessão expire/revogação ocorra.
 
-Na tela **Administração > Horários**, é possível cadastrar categorias livres (por exemplo, **Encomendas** e **Feirinha noturna**) e adicionar os dias, períodos, faixas de horário, permissões e observações de cada uma. A área do morador agrupa os períodos ativos por categoria.
+Na tela **Administração > Horários**, é possível cadastrar e renomear categorias livres (por exemplo, **Encomendas** e **Feirinha noturna**) e adicionar os dias, períodos, faixas de horário, permissões e observações de cada uma. Renomear uma categoria atualiza todos os períodos associados. A área do morador agrupa os períodos ativos por categoria.
 
 As permissões de gestão são lidas de `app_metadata.role`, que não pode ser alterado pelo próprio usuário. Para sincronizar os perfis de gestão existentes com esse campo protegido, execute uma vez `npm run sync:supabase-roles` com as variáveis do Supabase disponíveis no ambiente local. O script atualiza somente os perfis conhecidos que já existem, não cria usuários e não altera senhas.
 
@@ -90,7 +90,7 @@ O **Cronograma** abre no mês, dia e ano locais do dispositivo. O calendário co
 
 ### Notificações push
 
-Moradores podem ativar notificações pelo ícone de sino no portal. No painel administrativo, ao alterar horários, cronograma, contatos, apps, documentos ou configurações, marque **Notificar moradores por push** para enviar o aviso somente depois de salvar. Apenas dispositivos que aceitaram as notificações recebem os avisos.
+Moradores podem ativar notificações pelo controle **Configurar push** no perfil. O sino flutuante aparece somente quando há notificações ainda não abertas neste dispositivo. No painel administrativo, ao alterar horários, cronograma, contatos, apps, documentos ou configurações, marque **Notificar moradores por push** para enviar o aviso somente depois de salvar. Apenas dispositivos que aceitaram as notificações recebem os avisos.
 
 Para habilitar o serviço:
 

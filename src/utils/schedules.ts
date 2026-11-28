@@ -20,6 +20,25 @@ export const getActiveScheduleGroups = (schedules: ScheduleItem[]): ScheduleGrou
   return Array.from(groups, ([category, items]) => ({ category, items }));
 };
 
+export const renameScheduleCategory = (
+  schedules: ScheduleItem[],
+  currentCategory: string,
+  nextCategory: string,
+): ScheduleItem[] => {
+  const normalizedCurrentCategory = currentCategory.trim();
+  const normalizedNextCategory = nextCategory.trim();
+  if (!normalizedCurrentCategory || !normalizedNextCategory) {
+    return schedules;
+  }
+
+  return schedules.map((schedule) => {
+    const category = schedule.category.trim() || schedule.title?.trim() || 'Outros horários';
+    return category === normalizedCurrentCategory
+      ? { ...schedule, category: normalizedNextCategory, title: normalizedNextCategory }
+      : schedule;
+  });
+};
+
 export const isScheduleAllowed = (schedule: ScheduleItem): boolean =>
   schedule.allowed === true || String(schedule.allowed).trim().toUpperCase() === 'SIM';
 
