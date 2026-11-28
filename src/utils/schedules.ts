@@ -39,15 +39,12 @@ export const renameScheduleCategory = (
   });
 };
 
-export const isScheduleAllowed = (schedule: ScheduleItem): boolean =>
-  schedule.allowed === true || String(schedule.allowed).trim().toUpperCase() === 'SIM';
-
 export const formatScheduleHours = (schedule: ScheduleItem): string => {
   const startTime = schedule.startTime?.trim();
   const endTime = schedule.endTime?.trim();
 
-  if (!isScheduleAllowed(schedule) || !startTime || !endTime || startTime === '-' || endTime === '-') {
-    return 'Não permitido';
+  if (!startTime || !endTime || startTime === '-' || endTime === '-') {
+    return 'Horário não informado';
   }
 
   return `${startTime} às ${endTime}`;

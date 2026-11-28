@@ -12,7 +12,8 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-screen bg-slate-50 text-slate-900 antialiased;
+  background-image: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
 }
 
 * {
@@ -41,6 +42,7 @@ button:hover {
 .dark body {
   background-color: #0b1220;
   color: #e2e8f0;
+  background-image: none;
 }
 
 .dark [class~="bg-white"],
@@ -88,19 +90,19 @@ button:hover {
 }
 
 .dark [class~="bg-emerald-50"] {
-  background-color: #064e3b;
+  background-color: #123849;
 }
 
 .dark [class~="bg-emerald-100"] {
-  background-color: #065f46;
+  background-color: #174b5e;
 }
 
 .dark [class~="text-emerald-700"] {
-  color: #6ee7b7;
+  color: #a5e5f2;
 }
 
 .dark [class~="border-emerald-200"] {
-  border-color: #047857;
+  border-color: #17677b;
 }
 
 .dark [class~="bg-amber-100"] {

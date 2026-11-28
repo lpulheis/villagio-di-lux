@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Bell, BellRing, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, Users, Wrench, X } from 'lucide-react';
+import { Bell, BellRing, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Home, KeyRound, LogOut, Menu, PhoneCall, RefreshCcw, Settings, ShieldCheck, Smartphone, UserRound, Users, Wrench, X } from 'lucide-react';
 import { Button } from './components/ui/Button';
 import { Input } from './components/ui/Input';
 import { hasSupabaseConfig, supabase } from './lib/supabase';
@@ -8,7 +8,7 @@ import { createResidentUnitAccount, listResidentUnitAccounts, resetResidentUnitP
 import { canAccessRoute, getNavigationItems, normalizeRoute, type PortalRole } from './utils/portalAccess';
 import type { AppItem, ContactItem, DocumentItem, EventItem, NoticeItem, PortalConfig, PortalData, ProfessionalItem, ScheduleItem, SuggestionItem, SuggestionStatus } from './types/portal';
 import { defaultPortalFeatures, getEnabledResidentRoutes, isResidentFeatureEnabled, normalizePortalFeatures, portalFeatureOptions, type PortalFeatureFlags } from './utils/portalFeatures';
-import { formatScheduleHours, getActiveScheduleGroups, isScheduleAllowed, renameScheduleCategory } from './utils/schedules';
+import { formatScheduleHours, getActiveScheduleGroups, renameScheduleCategory } from './utils/schedules';
 import { disableDevicePushNotifications, enableDevicePushNotifications, getDevicePushSubscription, getVisiblePushNotifications, isPushAvailable, notifyResidentsAboutPortalChange } from './services/pushNotifications';
 
 type Session = {
@@ -134,9 +134,6 @@ const basePortalData: PortalData = {
       day: 'Segunda a sexta',
       startTime: '08:00',
       endTime: '19:00',
-      allowed: 'SIM',
-      description: 'Horário permitido para obras e reformas',
-      observation: 'Horário permitido para obras e reformas',
       status: 'ATIVO',
     },
     {
@@ -147,9 +144,6 @@ const basePortalData: PortalData = {
       day: 'Sábado',
       startTime: '09:00',
       endTime: '14:00',
-      allowed: 'SIM',
-      description: 'Horário permitido para obras e reformas',
-      observation: 'Horário permitido para obras e reformas',
       status: 'ATIVO',
     },
     {
@@ -160,9 +154,6 @@ const basePortalData: PortalData = {
       day: 'Domingo e feriados',
       startTime: '-',
       endTime: '-',
-      allowed: 'NÃO',
-      description: 'Não permitido',
-      observation: 'Não permitido',
       status: 'ATIVO',
     },
   ],
@@ -323,7 +314,6 @@ const normalizeContact = (contact: Partial<ContactItem> & Record<string, unknown
 
 const normalizeSchedule = (schedule: Partial<ScheduleItem> & Record<string, unknown>): ScheduleItem => {
   const dayLabel = String(schedule.day ?? 'Segunda a sexta');
-  const normalizedAllowed = String(schedule.allowed ?? 'SIM');
   const dayType = String(schedule.dayType ?? (
     /sabado|sábado/i.test(dayLabel)
       ? 'sabado'
@@ -340,9 +330,8 @@ const normalizeSchedule = (schedule: Partial<ScheduleItem> & Record<string, unkn
     day: dayLabel,
     startTime: String(schedule.startTime ?? '08:00'),
     endTime: String(schedule.endTime ?? '19:00'),
-    allowed: normalizedAllowed,
-    description: String(schedule.description ?? (normalizedAllowed === 'SIM' ? 'Horário permitido' : 'Não permitido')),
-    observation: String(schedule.observation ?? (normalizedAllowed === 'SIM' ? 'Horário permitido' : 'Não permitido')),
+    description: String(schedule.description ?? ''),
+    observation: String(schedule.observation ?? ''),
     status: (String(schedule.status ?? 'ATIVO') as ScheduleItem['status']),
   };
 };
@@ -722,9 +711,9 @@ function App() {
         suggestionCount={getSuggestionNotificationCount(portalData.suggestions)}
       />
 
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-28 pt-5 md:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 md:px-6 md:pb-10 lg:px-8">
         {(isLoading || error) && (
-          <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="rounded-3xl border border-slate-100 bg-white/95 p-4 shadow-sm">
             {isLoading ? <p className="text-sm text-slate-600">Carregando informações...</p> : <p className="text-sm text-rose-600">{error}</p>}
           </div>
         )}
@@ -782,7 +771,7 @@ function LoginPage({ onSubmit }: { onSubmit: (credentials: { username: string; p
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_#f4fdf8_0%,_#edf7f2_25%,_#f8fafc_60%,_#f1f5f9_100%)] px-4 py-8">
       <div className="w-full max-w-md rounded-[30px] border border-slate-200 bg-white/90 p-6 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-sm md:p-8">
         <div className="mb-7 text-center">
-          <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center overflow-hidden rounded-[28px] border border-emerald-200 bg-white shadow-[0_10px_30px_rgba(16,185,129,0.12)]">
+          <div className="mx-auto mb-5 flex h-24 w-24 items-center justify-center overflow-hidden rounded-[28px] border border-emerald-200 bg-white shadow-[0_10px_30px_rgba(36,94,112,0.14)]">
             <img
               src="/villagio-icon.jpg"
               alt="Villagio Di Lux"
@@ -957,21 +946,20 @@ function AppHeader({
   const isManagementRole = managementRoles.includes(session.role);
   const pageTitle = isManagementRole ? 'Painel Administrativo' : 'Condomínio';
   const suggestionNotifications = isManagementRole ? suggestionCount : 0;
+  const firstName = session.name.trim().split(/\s+/)[0] || 'Perfil';
 
   return (
-    <header className="border-b border-slate-200 bg-white/85 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 md:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-3">
-            <img
-              src="/villagio-icon.jpg"
-              alt="Villagio Di Lux"
-              className="h-11 w-11 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200"
-            />
-            <div>
-              <p className="text-lg font-bold tracking-tight text-slate-900">VILLAGIO DI LUX</p>
-              <p className="text-[10px] uppercase tracking-[0.18em] text-slate-500">Bem-vindo ao Portal</p>
-            </div>
+    <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-4 md:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <img
+            src="/villagio-icon.jpg"
+            alt="Villagio Di Lux"
+            className="h-10 w-10 shrink-0 rounded-2xl object-cover shadow-sm ring-1 ring-slate-200 sm:h-11 sm:w-11"
+          />
+          <div className="min-w-0">
+            <p className="whitespace-nowrap text-[13px] font-bold tracking-tight text-slate-900 sm:text-base">VILLAGIO DI LUX</p>
+            <p className="hidden text-[10px] uppercase tracking-[0.14em] text-slate-500 sm:block">Portal do morador</p>
           </div>
         </div>
 
@@ -983,20 +971,22 @@ function AppHeader({
           )}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {onProfileClick ? (
-            <button type="button" onClick={onProfileClick} className="max-w-32 truncate rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 sm:max-w-none">
-              {session.name}
+            <button type="button" onClick={onProfileClick} aria-label={`Abrir perfil de ${session.name}`} title="Meu perfil" className="inline-flex max-w-28 items-center gap-1.5 truncate rounded-full border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:border-emerald-200 hover:bg-emerald-50 sm:max-w-36 sm:px-3">
+              <UserRound className="hidden h-4 w-4 shrink-0 text-emerald-700 sm:block" />
+              <span className="truncate">{firstName}</span>
             </button>
           ) : (
-            <div className="hidden max-w-40 truncate rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 sm:block">
-              {session.name}
+            <div title={session.name} className="inline-flex max-w-28 items-center gap-1.5 truncate rounded-full border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 shadow-sm sm:max-w-36 sm:px-3">
+              <UserRound className="hidden h-4 w-4 shrink-0 text-emerald-700 sm:block" />
+              <span className="truncate">{firstName}</span>
             </div>
           )}
-          <Button variant="secondary" onClick={onLogout} className="gap-2 px-4 py-2">
-            <LogOut className="h-4 w-4" />
+          <button type="button" aria-label="Sair" title="Sair" onClick={onLogout} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white p-0 text-slate-900 shadow-sm transition hover:bg-slate-50 sm:w-auto sm:gap-2 sm:px-4">
+            <LogOut className="h-4 w-4 shrink-0" />
             <span className="hidden sm:inline">Sair</span>
-          </Button>
+          </button>
         </div>
       </div>
     </header>
@@ -1096,7 +1086,7 @@ function ResidentNotificationsControl({ showSettings = false }: { showSettings?:
   }
 
   return (
-    <div className={`fixed right-4 z-50 ${showSettings ? 'top-20 md:top-24' : 'bottom-24 md:bottom-6'}`}>
+    <div className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 md:bottom-6">
       <button
         type="button"
         aria-label={unreadNotifications.length ? `${unreadNotifications.length} notificações não lidas` : 'Configurar notificações'}
@@ -1114,7 +1104,7 @@ function ResidentNotificationsControl({ showSettings = false }: { showSettings?:
         )}
       </button>
       {isOpen && (
-        <div className={`absolute right-0 ${showSettings ? 'top-14' : 'bottom-14'} w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl`}>
+        <div className="absolute bottom-14 right-0 w-[min(21rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-emerald-50 p-2 text-emerald-700"><BellRing className="h-4 w-4" /></div>
             <div>
@@ -1193,7 +1183,7 @@ function AdminNav({ currentRoute, onNavigate, compact = false, notificationCount
           <button
             onClick={() => onNavigate(item.path)}
             className={`rounded-full px-3 py-2 text-sm font-medium transition ${
-              currentRoute === item.path ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+              currentRoute === item.path ? 'bg-emerald-700 text-white' : 'text-slate-700 hover:bg-slate-100'
             }`}
           >
             {item.label}
@@ -1223,7 +1213,7 @@ function BottomNavigation({ currentRoute, onNavigate, features }: { currentRoute
     .map(({ key, label, route }) => ({ label, icon: featureIcons[key], path: route }));
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
       <div className="mx-auto grid max-w-lg gap-2" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ label, icon: Icon, path }) => (
           <button key={path} onClick={() => onNavigate(path)} className={`flex flex-col items-center justify-center rounded-2xl gap-1 px-2 py-2 text-[10px] font-medium ${currentRoute === path ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600'}`}>
@@ -1248,10 +1238,10 @@ function AdminBottomNavigation({ currentRoute, onNavigate, notificationCount = 0
   ];
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 shadow-[0_-10px_30px_rgba(15,23,42,0.06)] backdrop-blur md:hidden">
       <div className={`mx-auto grid max-w-lg gap-2 ${canManageAccounts ? 'grid-cols-7' : 'grid-cols-6'}`}>
         {items.map(({ label, icon: Icon, path }) => (
-          <button key={path} onClick={() => onNavigate(path)} className={`relative flex flex-col items-center justify-center rounded-2xl gap-1 px-2 py-2 text-[10px] font-medium ${currentRoute === path ? 'bg-slate-900 text-white' : 'text-slate-600'}`}>
+          <button key={path} onClick={() => onNavigate(path)} className={`relative flex flex-col items-center justify-center rounded-2xl gap-1 px-2 py-2 text-[10px] font-medium ${currentRoute === path ? 'bg-emerald-700 text-white' : 'text-slate-600'}`}>
             <Icon className="h-4 w-4" />
             {path === '/admin/sugestoes' && notificationCount > 0 && (
               <span className="absolute -right-1 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[8px] font-bold text-white">
@@ -1311,16 +1301,15 @@ function ResidentSchedulesPage({ schedules }: { schedules: ScheduleItem[] }) {
       {groups.length ? (
         <div className="grid gap-5 lg:grid-cols-2">
           {groups.map(({ category, items }) => (
-            <section key={category} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
+            <section key={category} className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
+              <div className="px-5 py-4">
                 <h2 className="text-lg font-semibold text-slate-900">{category}</h2>
                 <p className="mt-1 text-xs text-slate-500">{items.length} período(s) informado(s)</p>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="space-y-2 px-3 pb-3">
                 {items.map((item) => {
-                  const allowed = isScheduleAllowed(item);
                   return (
-                    <article key={item.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-start sm:justify-between">
+                    <article key={item.id} className="flex flex-col gap-3 rounded-2xl bg-slate-50/80 p-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
                         <h3 className="font-semibold text-slate-800">{item.day || 'Dias e horários'}</h3>
                         {(item.description || item.observation) && (
@@ -1330,12 +1319,7 @@ function ResidentSchedulesPage({ schedules }: { schedules: ScheduleItem[] }) {
                           <p className="mt-2 text-xs leading-5 text-slate-500">{item.observation}</p>
                         )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end">
-                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${allowed ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
-                          {allowed ? 'Permitido' : 'Não permitido'}
-                        </span>
-                        <span className="text-sm font-semibold text-slate-900">{formatScheduleHours(item)}</span>
-                      </div>
+                      <span className="shrink-0 text-sm font-semibold text-slate-900">{formatScheduleHours(item)}</span>
                     </article>
                   );
                 })}
@@ -1976,7 +1960,6 @@ type ScheduleDraft = {
   day: string;
   startTime: string;
   endTime: string;
-  allowed: string;
   description: string;
   observation: string;
   status: ScheduleItem['status'];
@@ -1989,7 +1972,6 @@ const emptyScheduleDraft = (): ScheduleDraft => ({
   day: '',
   startTime: '',
   endTime: '',
-  allowed: 'SIM',
   description: '',
   observation: '',
   status: 'ATIVO',
@@ -2062,7 +2044,6 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
       day: item.day ?? '',
       startTime: item.startTime ?? '',
       endTime: item.endTime ?? '',
-      allowed: String(item.allowed ?? 'SIM'),
       description: item.description ?? '',
       observation: item.observation ?? '',
       status: item.status,
@@ -2096,18 +2077,11 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-5">
           <h2 className="text-lg font-semibold text-slate-900">{editingId ? 'Editar período' : 'Adicionar horário'}</h2>
-          <p className="mt-1 text-sm text-slate-600">Use categorias como Obras e mudanças, Encomendas ou Feirinha noturna. Reutilize o nome para agrupar vários dias.</p>
+          <p className="mt-1 text-sm text-slate-600">Use categorias como Obras e mudanças, Encomendas ou Feirinha noturna. Registre regras e restrições livremente na descrição.</p>
         </div>
         <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Input label="Categoria" required placeholder="Ex.: Encomendas" value={draft.category} onChange={(event) => setDraft((current) => ({ ...current, category: event.target.value }))} />
           <Input label="Dia ou período" required placeholder="Ex.: Todos os dias ou às terças-feiras" value={draft.day} onChange={(event) => setDraft((current) => ({ ...current, day: event.target.value }))} />
-          <label className="grid gap-1.5 text-sm font-medium text-slate-700">
-            <span>Permissão</span>
-            <select value={String(draft.allowed)} onChange={(event) => setDraft((current) => ({ ...current, allowed: event.target.value }))} className="min-h-11 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900">
-              <option value="SIM">Permitido</option>
-              <option value="NÃO">Não permitido</option>
-            </select>
-          </label>
           <Input label="Hora de início" type="time" value={draft.startTime} onChange={(event) => setDraft((current) => ({ ...current, startTime: event.target.value }))} />
           <Input label="Hora de fim" type="time" value={draft.endTime} onChange={(event) => setDraft((current) => ({ ...current, endTime: event.target.value }))} />
           <label className="grid gap-1.5 text-sm font-medium text-slate-700">
@@ -2137,8 +2111,8 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
       {groups.size ? (
         <div className="grid gap-5 lg:grid-cols-2">
           {Array.from(groups, ([category, categoryItems]) => (
-            <section key={category} className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
+            <section key={category} className="overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-sm">
+              <div className="px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     {editingCategory === category ? (
@@ -2165,9 +2139,9 @@ function AdminSchedulesPage({ data, onSave, allowNotifications }: { data: Schedu
                   )}
                 </div>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="space-y-2 px-3 pb-3">
                 {categoryItems.map((item) => (
-                  <div key={item.id} className="space-y-3 p-4">
+                  <div key={item.id} className="space-y-3 rounded-2xl bg-slate-50/80 p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-medium text-slate-800">{item.day || 'Período não informado'}</p>
@@ -2224,13 +2198,13 @@ function AdminCrudPage<T extends { id: string; status?: string }>({
   const fieldLabels: Record<string, string> = resource === 'contacts'
     ? { name: 'Nome', function: 'Função', phone: 'Telefone' }
     : resource === 'schedules'
-      ? { day: 'Dia', startTime: 'Hora de início', endTime: 'Hora de fim', allowed: 'Permissão', status: 'Status' }
+      ? { day: 'Dia', startTime: 'Hora de início', endTime: 'Hora de fim', status: 'Status' }
       : resource === 'events'
         ? { date: 'Data', event: 'Evento', description: 'Descrição', startTime: 'Hora início', endTime: 'Hora fim' }
         : {};
 
   const excludedKeys = resource === 'schedules'
-    ? new Set(['id', 'category', 'title', 'dayType', 'description', 'observation'])
+    ? new Set(['id', 'category', 'title', 'dayType', 'description', 'observation', 'allowed'])
     : resource === 'events'
       ? new Set(['id', 'status', 'service', 'professional', 'observation'])
       : new Set(['id']);
@@ -2522,7 +2496,7 @@ function CalendarPage({ data }: { data: PortalData }) {
                   onClick={() => setSelectedDate(isoDate)}
                   className={`aspect-square rounded-xl border p-1.5 text-left transition-all ${
                     day.getMonth() === month.getMonth() ? 'border-slate-200 bg-white' : 'border-slate-100 bg-slate-50 text-slate-400'
-                  } ${isSelected ? 'border-emerald-500 bg-emerald-50 shadow-[0_0_0_1px_rgba(16,185,129,0.2)]' : ''}`}
+                  } ${isSelected ? 'border-emerald-500 bg-emerald-50 shadow-[0_0_0_1px_rgba(36,94,112,0.18)]' : ''}`}
                 >
                   <div className="flex h-full flex-col items-start justify-between">
                     <span className={`text-xs font-semibold ${isSelected ? 'text-emerald-700' : ''}`}>{day.getDate()}</span>

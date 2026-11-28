@@ -29,10 +29,10 @@ test('active schedules are grouped by their category and inactive entries are om
   ]);
 });
 
-test('schedule display distinguishes permitted hours from restrictions', () => {
+test('schedule display formats time without interpreting legacy permission flags', () => {
   assert.equal(formatScheduleHours(makeSchedule({})), '08:00 às 19:00');
-  assert.equal(formatScheduleHours(makeSchedule({ allowed: 'NÃO' })), 'Não permitido');
-  assert.equal(formatScheduleHours(makeSchedule({ startTime: '-', endTime: '-' })), 'Não permitido');
+  assert.equal(formatScheduleHours(makeSchedule({ allowed: 'NÃO' })), '08:00 às 19:00');
+  assert.equal(formatScheduleHours(makeSchedule({ startTime: '-', endTime: '-' })), 'Horário não informado');
 });
 
 test('renaming a category updates all its schedule entries but leaves other categories untouched', () => {
