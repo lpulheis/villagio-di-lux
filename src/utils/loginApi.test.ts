@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-import handler from './login.js';
+import handler from '../../api/auth/login.js';
 
 const requestLogin = async (method: string, body: unknown) => {
   const response = {

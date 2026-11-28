@@ -6,3 +6,5 @@ dist
 credentials/
 .DS_Store
 cadastros.csv
+.vercel
+.env*
