@@ -541,11 +541,6 @@ app.post('/api/resident/family', async (req: Request, res: Response) => {
   }
 
   try {
-    const users = await listAuthUsers();
-    if (users.some((candidate) => candidate.email?.toLowerCase() === email)) {
-      return res.status(409).json({ message: `Já existe uma conta com o usuário ${email.split('@')[0]}. Informe nome e sobrenome para diferenciar.` });
-    }
-
     const username = email.split('@')[0];
     const { error } = await supabaseAdmin.auth.admin.createUser({
       email,
